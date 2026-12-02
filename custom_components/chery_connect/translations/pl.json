@@ -1,0 +1,593 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Chery Connect",
+        "description": "Wybierz sposób logowania do konta Omoda/Jaecoo. Wybierz logowanie telefonem, jeśli konto jest zarejestrowane na numer telefonu, a nie adres e-mail.",
+        "menu_options": {
+          "migrate_existing": "Przenieś pojazd ze starej integracji",
+          "login_email": "Zaloguj się przez e-mail",
+          "login_phone": "Zaloguj się numerem telefonu (SMS)",
+          "login_password": "Zaloguj się hasłem (bez kodu)"
+        }
+      },
+      "login_email": {
+        "title": "Zaloguj się przez e-mail",
+        "description": "Podaj adres e-mail konta Omoda/Jaecoo i PIN pojazdu. Kod OTP zostanie wysłany na podany adres; VIN i identyfikator konta zostaną wykryte automatycznie.{reason}",
+        "data": {
+          "preset": "Ustawienia marki i regionu",
+          "email": "Adres e-mail konta",
+          "pin": "PIN sterowania pojazdem",
+          "language": "Język (wiadomości e-mail / SMS z kodem OTP)",
+          "bff": "Adres BFF (region)",
+          "tenant_code": "Kod dzierżawcy (zaawansowane)",
+          "country_id": "Identyfikator kraju (zaawansowane)",
+          "tsp_host": "Host konsoli TSP (region)",
+          "car_mqtt_host": "Host brokera MQTT pojazdu (region)",
+          "car_mqtt_port": "Port brokera MQTT pojazdu (region)",
+          "channel_id": "Identyfikator kanału (region)",
+          "certs_src": "Folder z certyfikatami mutual TLS do zaimportowania (opcjonalnie)"
+        },
+        "data_description": {
+          "preset": "Omoda/Jaecoo (Europa) i Chery (Europa) uzupełniają wszystkie ustawienia automatycznie. Wybierz „Własne”, aby ręcznie ustawić adres BFF, kod dzierżawcy, identyfikatory kraju i kanału, host MQTT oraz certyfikaty dla innego regionu lub marki."
+        }
+      },
+      "login_phone": {
+        "title": "Zaloguj się telefonem (SMS)",
+        "description": "Podaj numer telefonu zarejestrowany na koncie Omoda/Jaecoo, kod kraju (Polska = 48, bez znaku +) i PIN pojazdu. Kod weryfikacyjny zostanie wysłany SMS-em; VIN i identyfikator konta zostaną wykryte automatycznie.{reason}",
+        "data": {
+          "preset": "Ustawienia marki i regionu",
+          "phone": "Numer telefonu (bez kodu kraju)",
+          "area_code": "Kod kraju zapisany cyframi (np. 48)",
+          "pin": "PIN sterowania pojazdem",
+          "language": "Język (wiadomości e-mail / SMS z kodem OTP)",
+          "bff": "Adres BFF (region)",
+          "tenant_code": "Kod dzierżawcy (zaawansowane)",
+          "country_id": "Identyfikator kraju (zaawansowane)",
+          "tsp_host": "Host konsoli TSP (region)",
+          "car_mqtt_host": "Host brokera MQTT pojazdu (region)",
+          "car_mqtt_port": "Port brokera MQTT pojazdu (region)",
+          "channel_id": "Identyfikator kanału (region)",
+          "certs_src": "Folder z certyfikatami mutual TLS do zaimportowania (opcjonalnie)"
+        },
+        "data_description": {
+          "preset": "Omoda/Jaecoo (Europa) i Chery (Europa) uzupełniają wszystkie ustawienia automatycznie. Wybierz „Własne”, aby ręcznie ustawić adres BFF, kod dzierżawcy, identyfikatory kraju i kanału, host MQTT oraz certyfikaty dla innego regionu lub marki."
+        }
+      },
+      "otp": {
+        "title": "Kod weryfikacyjny",
+        "description": "Wpisz otrzymany kod OTP (e-mailem lub SMS-em).{reason}",
+        "data": {
+          "code": "Kod OTP"
+        }
+      },
+      "select_vehicle": {
+        "title": "Wybierz pojazd",
+        "description": "Na koncie jest więcej niż jeden pojazd. Wybierz VIN pojazdu, który chcesz dodać.",
+        "data": {
+          "vin": "Pojazd (VIN)"
+        }
+      },
+      "reconfigure": {
+        "title": "Zmień ustawienia",
+        "description": "Co chcesz poprawić? Każda opcja pyta tylko o dane, których dotyczy zmiana. Zmiana sposobu otrzymywania kodu nie wymaga podania PIN-u.",
+        "menu_options": {
+          "reconfigure_pin": "PIN sterowania pojazdem",
+          "reconfigure_email": "Otrzymuj kod e-mailem",
+          "reconfigure_phone": "Otrzymuj kod SMS-em"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Ponownie uwierzytelnij Chery Connect",
+        "description": "Sesja wygasła. Do czasu ponownego uwierzytelnienia integracja nie może komunikować się z pojazdem, a polecenia i sensory nie będą się aktualizować.\n\n**Kod nie został wysłany automatycznie.** Wybierz „Wyślij nowy kod”, aby otrzymać go na adres {email}.{reason}",
+        "menu_options": {
+          "send_code": "Wyślij mi nowy kod",
+          "enter_code": "Mam już ważny kod",
+          "install_fallback": "Zainstaluj zapasowego klienta TLS (pobieranie, ok. 12 MB)"
+        }
+      },
+      "enter_code": {
+        "title": "Wpisz kod weryfikacyjny",
+        "description": "Wpisz kod wysłany na adres {email}. Kody wygasają po kilku minutach. Jeśli kod zostanie odrzucony, wróć i poproś o nowy.{reason}",
+        "data": {
+          "code": "Kod OTP"
+        }
+      },
+      "reconfigure_pin": {
+        "title": "PIN sterowania pojazdem",
+        "description": "Wpisz 4-cyfrowy PIN używany do zdalnego sterowania pojazdem. PIN nie służy do logowania, więc nie jest tu potrzebny kod weryfikacyjny. Popraw go, jeśli polecenia są zgłaszane jako „wykonane”, ale pojazd nie reaguje.",
+        "data": {
+          "pin": "PIN sterowania pojazdem"
+        }
+      },
+      "reconfigure_email": {
+        "title": "Otrzymuj kod e-mailem",
+        "description": "Od teraz kod weryfikacyjny będzie wysyłany na ten adres. Wybierz tę opcję, jeśli konto jest zarejestrowane na adres e-mail albo chcesz poprawić literówkę.\n\nBieżąca sesja pozostanie ważna — zmieni się tylko sposób dostarczenia następnego kodu.",
+        "data": {
+          "email": "Adres e-mail konta"
+        }
+      },
+      "reconfigure_phone": {
+        "title": "Otrzymuj kod SMS-em",
+        "description": "Od teraz kod weryfikacyjny będzie wysyłany na ten numer. Wpisz numer bez kodu kraju, a kod kraju podaj samymi cyframi (Polska = 48, bez znaku +).\n\nBieżąca sesja pozostanie ważna — zmieni się tylko sposób dostarczenia następnego kodu. Jeśli numer nie jest przypisany do konta Omoda/Jaecoo, SMS nie dotrze. W tym samym menu możesz wrócić do e-maila.",
+        "data": {
+          "phone": "Numer telefonu (bez kodu kraju)",
+          "area_code": "Kod kraju, same cyfry (Polska = 48)"
+        }
+      },
+      "login_password": {
+        "title": "Zaloguj się hasłem",
+        "description": "Podaj adres e-mail konta, hasło i PIN pojazdu — kod OTP nie jest potrzebny. VIN i identyfikator konta zostaną wykryte automatycznie. Hasło zostanie użyte jednorazowo do logowania i nie będzie zapisane.{reason}",
+        "data": {
+          "preset": "Ustawienia marki i regionu",
+          "email": "Adres e-mail konta",
+          "pin": "PIN sterowania pojazdem",
+          "password": "Hasło do konta",
+          "language": "Język (wiadomości e-mail / SMS z kodem OTP)",
+          "bff": "Adres BFF (region)",
+          "tenant_code": "Kod dzierżawcy (zaawansowane)",
+          "country_id": "Identyfikator kraju (zaawansowane)",
+          "tsp_host": "Host konsoli TSP (region)",
+          "car_mqtt_host": "Host brokera MQTT pojazdu (region)",
+          "car_mqtt_port": "Port brokera MQTT pojazdu (region)",
+          "channel_id": "Identyfikator kanału (region)",
+          "certs_src": "Folder z certyfikatami mutual TLS do zaimportowania (opcjonalnie)"
+        },
+        "data_description": {
+          "preset": "Omoda/Jaecoo (Europa) i Chery (Europa) uzupełniają wszystkie ustawienia automatycznie. Wybierz „Własne”, aby ręcznie ustawić adres BFF, kod dzierżawcy, identyfikatory kraju i kanału, host MQTT oraz certyfikaty dla innego regionu lub marki."
+        }
+      },
+      "reauth_password": {
+        "title": "Wpisz ponownie hasło",
+        "description": "Sesja wygasła. Wpisz hasło do konta {email}, aby zalogować się ponownie — kod nie jest potrzebny.{reason}",
+        "data": {
+          "password": "Hasło do konta"
+        }
+      },
+      "migrate_existing": {
+        "title": "Który pojazd?",
+        "description": "Więcej niż jeden pojazd nadal korzysta ze starej integracji. Wybierz pojazd do przeniesienia teraz; pozostałe możesz przenieść w ten sam sposób później.",
+        "data": {
+          "source": "Pojazd"
+        }
+      },
+      "migrate_confirm": {
+        "title": "Przenieś {title} do Chery Connect",
+        "description": "**{title}** jest skonfigurowany w starej integracji `{domain}`. Chery Connect przejmie jego obsługę:\n\n- stara integracja zostanie **wyłączona** dla tego pojazdu, aby obie integracje nie komunikowały się z nim jednocześnie;\n- dane logowania zostaną zachowane — **nie trzeba prosić o nowy kod** e-mailem ani SMS-em;\n- encje, ich **historia** i urządzenie zostaną przeniesione. W integracji `omoda9` nazwy pozostaną bez zmian; z `omoda_jaecoo` zostaną zmienione na angielskie (np. `sensor.battery` na `sensor.chery_connect_battery`).\n\nPo przeniesieniu trzeba zaktualizować automatyzacje wywołujące usługi `{domain}` (zostaną zastąpione usługami `chery_connect`) oraz dołączone blueprinty. Nic nie jest usuwane: stara integracja pozostanie zainstalowana, ale wyłączona, dopóki jej nie usuniesz."
+      }
+    },
+    "error": {
+      "otp_send_failed": "Nie udało się wysłać kodu. Sprawdź adres e-mail lub numer telefonu oraz PIN i spróbuj ponownie.",
+      "otp_invalid": "Kod OTP jest nieprawidłowy lub wygasł.",
+      "no_vehicle": "Zalogowano, ale na tym koncie nie ma żadnych pojazdów. Jeśli samochód jest zarejestrowany na inne dane logowania (np. adres e-mail), zaloguj się na to konto.",
+      "pin_required": "Wpisz PIN sterowania pojazdem.",
+      "otp_required": "Wpisz otrzymany kod.",
+      "phone_invalid": "Numer telefonu wygląda na nieprawidłowy. Wpisz same cyfry, bez kodu kraju i spacji. W drugim polu podaj samymi cyframi kod kraju (Polska = 48).",
+      "email_invalid": "Adres e-mail wygląda na nieprawidłowy.",
+      "password_invalid": "Nieprawidłowa nazwa użytkownika lub hasło.",
+      "password_required": "Wpisz hasło do konta."
+    },
+    "abort": {
+      "already_configured": "Ten pojazd (VIN) jest już skonfigurowany.",
+      "token_move_failed": "Nie udało się zapisać tokenu uwierzytelniającego. Sprawdź uprawnienia do folderu konfiguracji Home Assistanta i spróbuj ponownie.",
+      "reconfigure_no_entry": "Nie znaleziono integracji. Uruchom ponownie Home Assistanta i spróbuj ponownie.",
+      "reconfigure_successful": "PIN został zaktualizowany. Integracja została przeładowana.",
+      "reauth_no_entry": "Nie znaleziono integracji. Uruchom ponownie Home Assistanta i spróbuj ponownie.",
+      "reauth_successful": "Ponowne uwierzytelnienie zakończone powodzeniem. Integracja została przeładowana.",
+      "migration_source_gone": "Pojazd do przeniesienia nie jest już skonfigurowany w starej integracji albo został już przeniesiony."
+    },
+    "flow_title": "{name}"
+  },
+  "issues": {
+    "pin_wrong": {
+      "title": "Omoda 9: nieprawidłowy PIN poleceń",
+      "fix_flow": {
+        "step": {
+          "pin": {
+            "title": "Popraw PIN sterowania pojazdem",
+            "description": "Polecenia zdalne są odrzucane, ponieważ 4-cyfrowy PIN sterowania jest nieprawidłowy. Sensory nadal działają — to nie problem z logowaniem. Wpisz poprawny PIN. Nie próbuj wielokrotnie używać błędnego PIN-u, aby uniknąć zablokowania konta Chery.",
+            "data": {
+              "pin": "PIN sterowania pojazdem"
+            }
+          }
+        },
+        "error": {
+          "pin_required": "Wpisz PIN sterowania pojazdem."
+        },
+        "abort": {
+          "entry_not_found": "Nie znaleziono integracji. Uruchom ponownie Home Assistanta i spróbuj ponownie."
+        }
+      }
+    },
+    "entity_ids_renamed": {
+      "title": "Omoda 9: zmieniono nazwy {count} encji",
+      "description": "Identyfikatory encji tej integracji zostały zmienione z włoskich na angielskie: `sensor.omoda9_batteria` ma teraz nazwę `sensor.chery_connect_battery`. Zmieniono nazwy {count} encji tego pojazdu.\n\n**Historia została zachowana.** Wykresy, statystyki długoterminowe i panel energii zostały automatycznie przeniesione. Nie trzeba ponownie instalować integracji ani logować się ponownie.\n\n**Nie zostały zmienione nazwy wpisane ręcznie.** Automatyzacje, skrypty, sensory szablonowe i karty dashboardu odwołujące się do encji po nazwie nadal wskazują stare identyfikatory. Home Assistant pokaże je jako nieznane encje.\n\nSprawdź: Ustawienia → Automatyzacje i sceny oraz automatyzacje oznaczone jako zawierające nieznaną encję. Pełna lista starych i nowych nazw: {url}\n\nZamknij to powiadomienie po sprawdzeniu tych odwołań."
+    },
+    "remove_old_integration": {
+      "title": "Chery Connect: usuń starą integrację `{domain}`",
+      "description": "Ten pojazd korzysta teraz z Chery Connect: przeniesiono {moved} encji wraz z historią, a {not_moved} encji nie udało się przenieść (dziennik zawiera przyczynę dla każdej z nich).\n\nStara integracja `{domain}` jest wyłączona, ale nadal zainstalowana. Aby zakończyć przenoszenie:\n\n1. Otwórz Ustawienia → Urządzenia i usługi → `{domain}` i usuń jej wpis.\n2. W HACS usuń stare repozytorium, jeśli jest na liście, a następnie usuń folder `custom_components/{domain}`, jeśli nadal istnieje.\n3. Uruchom ponownie Home Assistanta.\n\nPo wykonaniu tych czynności zamknij to powiadomienie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Omoda 9 — automatyczne aktualizacje",
+        "description": "Jak często wybudzać samochód i odświeżać telemetrię oraz pozycję GPS. 0 = wyłączone. Interwał ładowania jest używany, gdy samochód jest podłączony — telemetria jest wtedy odświeżana częściej, aby śledzić ładowanie.",
+        "data": {
+          "poll_normal_min": "Interwał aktualizacji podczas postoju (minuty, 0 = wyłączone)",
+          "poll_charging_min": "Interwał aktualizacji podczas ładowania (minuty, 0 = wyłączone)",
+          "vehicle_name": "Nazwa pojazdu (pozostaw puste, aby użyć nazwy wykrytej przez samochód)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "at_home": {
+        "name": "W domu"
+      },
+      "high_voltage_active": {
+        "name": "Aktywny układ wysokiego napięcia"
+      },
+      "car_awake": {
+        "name": "Samochód wybudzony"
+      },
+      "low_fuel_warning": {
+        "name": "Ostrzeżenie o niskim poziomie paliwa"
+      },
+      "tire_warning_front_right": {
+        "name": "Ostrzeżenie opon — przednia prawa"
+      },
+      "tire_warning_front_left": {
+        "name": "Ostrzeżenie opon — przednia lewa"
+      },
+      "tire_warning_rear_right": {
+        "name": "Ostrzeżenie opon — tylna prawa"
+      },
+      "tire_warning_rear_left": {
+        "name": "Ostrzeżenie opon — tylna lewa"
+      },
+      "charge_needed_warning": {
+        "name": "Ostrzeżenie o konieczności ładowania"
+      },
+      "low_battery": {
+        "name": "Niski poziom baterii"
+      },
+      "hood": {
+        "name": "Maska"
+      },
+      "connection": {
+        "name": "Połączenie"
+      },
+      "front_right_window": {
+        "name": "Przednia prawa szyba"
+      },
+      "front_left_window": {
+        "name": "Przednia lewa szyba"
+      },
+      "rear_right_window": {
+        "name": "Tylna prawa szyba"
+      },
+      "rear_left_window": {
+        "name": "Tylna lewa szyba"
+      },
+      "engine": {
+        "name": "Silnik"
+      },
+      "front_right_door": {
+        "name": "Przednie prawe drzwi"
+      },
+      "front_left_door": {
+        "name": "Przednie lewe drzwi"
+      },
+      "rear_right_door": {
+        "name": "Tylne prawe drzwi"
+      },
+      "rear_left_door": {
+        "name": "Tylne lewe drzwi"
+      },
+      "tailgate_moving": {
+        "name": "Klapa bagażnika w ruchu"
+      },
+      "air_purification": {
+        "name": "Oczyszczanie powietrza"
+      },
+      "windshield_heating": {
+        "name": "Ogrzewanie przedniej szyby"
+      },
+      "session": {
+        "name": "Sesja"
+      },
+      "charging_cable": {
+        "name": "Przewód ładowania"
+      },
+      "sunroof_blind": {
+        "name": "Roleta dachowa"
+      }
+    },
+    "button": {
+      "refresh_location": {
+        "name": "Odśwież pozycję"
+      },
+      "refresh_full_status": {
+        "name": "Odśwież pełny stan"
+      },
+      "alarm_off": {
+        "name": "Wyłącz alarm"
+      },
+      "alarm_on": {
+        "name": "Włącz alarm"
+      },
+      "cool_everything_off": {
+        "name": "Wyłącz całe chłodzenie"
+      },
+      "cool_everything": {
+        "name": "Włącz całe chłodzenie"
+      },
+      "heat_everything_off": {
+        "name": "Wyłącz całe ogrzewanie"
+      },
+      "heat_everything": {
+        "name": "Włącz całe ogrzewanie"
+      },
+      "confirm_otp": {
+        "name": "Potwierdź kod OTP"
+      },
+      "vent_windows": {
+        "name": "Uchyl szyby"
+      },
+      "vent_sunroof": {
+        "name": "Uchyl dach"
+      },
+      "locate_car_gps": {
+        "name": "Zlokalizuj samochód (GPS)"
+      },
+      "request_otp_code": {
+        "name": "Poproś o kod OTP"
+      },
+      "wake_car": {
+        "name": "Wybudź samochód"
+      },
+      "find_car_flash_lights": {
+        "name": "Znajdź samochód (mignięcie światłami)"
+      }
+    },
+    "climate": {
+      "climate": {
+        "name": "Klimatyzacja"
+      }
+    },
+    "cover": {
+      "trunk": {
+        "name": "Bagażnik"
+      },
+      "windows": {
+        "name": "Szyby"
+      },
+      "sunroof": {
+        "name": "Dach"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Pozycja"
+      }
+    },
+    "lock": {
+      "lock": {
+        "name": "Zamek"
+      }
+    },
+    "number": {
+      "climate_duration": {
+        "name": "Czas działania klimatyzacji"
+      },
+      "charge_duration": {
+        "name": "Czas ładowania"
+      }
+    },
+    "sensor": {
+      "fuel_range": {
+        "name": "Zasięg na paliwie"
+      },
+      "petrol_range_miles": {
+        "name": "Zasięg na benzynie (mile)"
+      },
+      "electric_range": {
+        "name": "Zasięg elektryczny"
+      },
+      "total_range": {
+        "name": "Zasięg całkowity"
+      },
+      "battery": {
+        "name": "Bateria"
+      },
+      "fuel_remaining": {
+        "name": "Pozostałe paliwo"
+      },
+      "hybrid_mileage": {
+        "name": "Przebieg hybrydowy"
+      },
+      "electric_mileage": {
+        "name": "Przebieg elektryczny"
+      },
+      "average_fuel_consumption": {
+        "name": "Średnie zużycie paliwa"
+      },
+      "average_energy_consumption": {
+        "name": "Średnie zużycie energii"
+      },
+      "hv_battery_current": {
+        "name": "Prąd baterii wysokiego napięcia"
+      },
+      "car_data_updated": {
+        "name": "Aktualizacja danych samochodu"
+      },
+      "home_charging_energy": {
+        "name": "Energia ładowania w domu"
+      },
+      "away_charging_energy": {
+        "name": "Energia ładowania poza domem"
+      },
+      "command_result": {
+        "name": "Wynik polecenia"
+      },
+      "location_probe_result": {
+        "name": "Wynik odczytu pozycji"
+      },
+      "wake_up_result": {
+        "name": "Wynik wybudzania"
+      },
+      "odometer": {
+        "name": "Odometr"
+      },
+      "scheduled_departure": {
+        "name": "Zaplanowany wyjazd"
+      },
+      "fast_charging_port": {
+        "name": "Gniazdo szybkiego ładowania"
+      },
+      "tire_pressure_front_right": {
+        "name": "Ciśnienie w oponie — przednia prawa"
+      },
+      "tire_pressure_front_left": {
+        "name": "Ciśnienie w oponie — przednia lewa"
+      },
+      "tire_pressure_rear_right": {
+        "name": "Ciśnienie w oponie — tylna prawa"
+      },
+      "tire_pressure_rear_left": {
+        "name": "Ciśnienie w oponie — tylna lewa"
+      },
+      "scheduled_charging_status": {
+        "name": "Stan zaplanowanego ładowania"
+      },
+      "rear_center_seat_heating": {
+        "name": "Ogrzewanie środkowego tylnego siedzenia"
+      },
+      "charging_status": {
+        "name": "Stan ładowania"
+      },
+      "session_status": {
+        "name": "Stan sesji"
+      },
+      "tire_temperature_front_right": {
+        "name": "Temperatura opony — przednia prawa"
+      },
+      "tire_temperature_front_left": {
+        "name": "Temperatura opony — przednia lewa"
+      },
+      "tire_temperature_rear_right": {
+        "name": "Temperatura opony — tylna prawa"
+      },
+      "tire_temperature_rear_left": {
+        "name": "Temperatura opony — tylna lewa"
+      },
+      "set_temperature_right": {
+        "name": "Ustawiona temperatura po prawej"
+      },
+      "set_temperature_left": {
+        "name": "Ustawiona temperatura po lewej"
+      },
+      "remaining_charge_time": {
+        "name": "Pozostały czas ładowania"
+      },
+      "hv_battery_voltage": {
+        "name": "Napięcie baterii wysokiego napięcia"
+      },
+      "sunroof_movement_state": {
+        "name": "Stan ruchu dachu"
+      },
+      "last_position": {
+        "name": "Ostatnia pozycja"
+      },
+      "last_wake_up": {
+        "name": "Ostatnie wybudzenie"
+      },
+      "last_seen": {
+        "name": "Ostatnio widziany"
+      },
+      "speed": {
+        "name": "Prędkość"
+      },
+      "rear_center_seat_ventilation": {
+        "name": "Wentylacja środkowego tylnego siedzenia"
+      },
+      "charging_power": {
+        "name": "Moc ładowania"
+      },
+      "wltp_range": {
+        "name": "Zasięg WLTP"
+      },
+      "electric_efficiency_mi_kwh": {
+        "name": "Wydajność elektryczna (mile/kWh)"
+      }
+    },
+    "switch": {
+      "automatic_updates": {
+        "name": "Automatyczne aktualizacje"
+      },
+      "alarm": {
+        "name": "Alarm"
+      },
+      "windshield_defog": {
+        "name": "Osuszanie przedniej szyby"
+      },
+      "cool_everything": {
+        "name": "Całe chłodzenie"
+      },
+      "charging": {
+        "name": "Ładowanie"
+      },
+      "scheduled_charging": {
+        "name": "Zaplanowane ładowanie"
+      },
+      "heat_everything": {
+        "name": "Całe ogrzewanie"
+      },
+      "rear_window_heating": {
+        "name": "Ogrzewanie tylnej szyby"
+      },
+      "driver_seat_heating": {
+        "name": "Ogrzewanie siedzenia kierowcy"
+      },
+      "passenger_seat_heating": {
+        "name": "Ogrzewanie siedzenia pasażera"
+      },
+      "rear_right_seat_heating": {
+        "name": "Ogrzewanie prawego tylnego siedzenia"
+      },
+      "rear_left_seat_heating": {
+        "name": "Ogrzewanie lewego tylnego siedzenia"
+      },
+      "steering_wheel_heating": {
+        "name": "Ogrzewanie kierownicy"
+      },
+      "windshield_defrost": {
+        "name": "Odmrażanie przedniej szyby"
+      },
+      "driver_seat_ventilation": {
+        "name": "Wentylacja siedzenia kierowcy"
+      },
+      "passenger_seat_ventilation": {
+        "name": "Wentylacja siedzenia pasażera"
+      },
+      "rear_right_seat_ventilation": {
+        "name": "Wentylacja prawego tylnego siedzenia"
+      },
+      "rear_left_seat_ventilation": {
+        "name": "Wentylacja lewego tylnego siedzenia"
+      }
+    },
+    "text": {
+      "otp_code": {
+        "name": "Kod OTP"
+      }
+    },
+    "time": {
+      "charge_start_time": {
+        "name": "Godzina rozpoczęcia ładowania"
+      }
+    }
+  }
+}
