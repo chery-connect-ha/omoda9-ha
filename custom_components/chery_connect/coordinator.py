@@ -1303,8 +1303,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             # it is, it reads as a failure ("HTTP 200 A00082 …") and the "command failed"
             # blueprint pushes it to the phone, seconds before the retry succeeds.
             if busy_will_retry and any(code in m for code in CMD.RETRYABLE_CODES):
-                m = ("Auto occupata con un altro comando: riprovo appena si libera ⏳ · "
-                     "Car busy with another command: retrying as soon as it is free")
+                m = "Auto occupata con un altro comando: riprovo appena si libera ⏳"
             msgs.append(m)
             _LOGGER.info("[cmd] %s", m)
             self._update({"cmd_status": m[:STATO_MAX]})
