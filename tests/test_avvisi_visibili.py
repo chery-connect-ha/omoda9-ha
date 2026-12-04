@@ -144,6 +144,7 @@ class _Msg:
 
 
 def _coordinator(hass, entry):
+    hass.config.language = "it-IT"
     return hass.data[DOMAIN][entry.entry_id]
 
 
