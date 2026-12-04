@@ -616,7 +616,8 @@ def test_rifiuto_rilegge_la_lista_e_riprova_senza_il_campo_negato(core, cloud, c
     assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
     assert ctx.permessi[20910] == 0                  # la lista nuova resta per i comandi dopo
     assert sum("salto" in m for m in avvisi) == 1, avvisi
-    assert any("rileggo i permessi" in m for m in detti), detti
+    assert any("permessi dell'auto è cambiato" in m for m in detti), detti
+    assert any("la richiesta cambia, riprovo" in m for m in detti), detti
 
 
 def test_dopo_la_rilettura_il_comando_dopo_parte_gia_potato(core, cloud, ctx):
@@ -728,6 +729,59 @@ def test_rilettura_e_riconio_nello_stesso_comando(core, cloud, ctx):
         "checkPassword") >= 2, "il taskId doveva essere ri-coniato"
     assert "A00079" in esito
     assert sum("salto" in m for m in avvisi) == 1, avvisi
+
+
+def test_la_spiegazione_della_lista_nuova_arriva_al_primo_tocco(core, cloud, ctx):
+    """Quando la richiesta non può cambiare (l'antifurto non ha niente da togliere), la lista
+    nuova serve almeno a spiegare il rifiuto, e va detto adesso, non al tocco dopo."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti({**OMODA9, 401: 0}))
+    cloud.on("/act/theftAlarm/setSwitch", code="A00084")
+    detti, avvisi = [], []
+
+    with pytest.raises(commands.CommandError):
+        commands.send(ctx, "antifurto_on", emit=detti.append, avvisa=avvisi.append)
+
+    assert cloud.count("/act/theftAlarm/setSwitch") == 1
+    assert any("non autorizza affatto" in m for m in avvisi), avvisi
+    assert not any("riprovo" in m for m in detti), detti
+
+
+def test_dopo_la_rilettura_si_dicono_solo_i_campi_nuovi(core, cloud, ctx):
+    """«salto volante» e poi «salto lunotto, volante» ripeterebbero il volante nello stesso
+    esito, che ha 255 caratteri in tutto: il secondo giro dice solo «salto anche lunotto»."""
+    commands = core["commands"]
+    ctx.permessi = {**OMODA9, 2094: 0}
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority",
+             _permessi_finti({**OMODA9, 2094: 0, 20910: 0}))
+    cloud.on("/asc/vehicleControl/heatingControl", _rifiuta_col_lunotto)
+    avvisi = []
+
+    esito = commands.send(ctx, "clima_riscalda_on", avvisa=avvisi.append)
+
+    salti = [m for m in avvisi if "salto" in m]
+    assert len(salti) == 2, salti
+    assert "volante" in salti[0] and "lunotto" not in salti[0]
+    assert "anche" in salti[1] and "lunotto" in salti[1] and "volante" not in salti[1]
+    assert "A00079" in esito
+
+
+def test_un_giro_che_non_spedisce_non_conia_il_taskid(core, cloud, ctx):
+    """Il taskId si prende solo quando la richiesta parte: un riconio (verifica del PIN) in
+    un giro che poi non spedisce sarebbe sprecato, e un suo errore coprirebbe il rifiuto."""
+    commands = core["commands"]
+    ctx.taskid_ttl = 0                               # ogni presa del taskId è un riconio
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti({**OMODA9, 401: 0}))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+
+    with pytest.raises(commands.CommandError) as err:
+        commands.send(ctx, "clima_riscalda_on")
+
+    assert err.value.code == "A00084"
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 1
+    assert cloud.count("checkPassword") == 1
 
 
 # ─────────────────────────────────────────────────────────────────────────────
