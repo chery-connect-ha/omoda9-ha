@@ -60,11 +60,17 @@ _CORE = os.path.join(os.path.dirname(__file__), "core")
 # scrive nel log «has an update listener and should use it for scheduling a reload», e il
 # flusso delle opzioni con ricarica automatica rifiuta proprio di partire (ValueError).
 # Sulle versioni che quella classe non ce l'hanno (il minimo dichiarato è il 2024.1) resta il
-# listener di prima, in `__init__.py`. Si decide in un posto solo, qui, e `__init__.py` legge
-# questo valore: le due metà non possono divergere.
-OPZIONI_CON_RICARICA = hasattr(config_entries, "OptionsFlowWithReload")
-_BaseFlussoOpzioni = (config_entries.OptionsFlowWithReload if OPZIONI_CON_RICARICA
-                      else config_entries.OptionsFlow)
+# listener di prima, in `__init__.py`.
+_BaseFlussoOpzioni = getattr(config_entries, "OptionsFlowWithReload", config_entries.OptionsFlow)
+
+
+def opzioni_con_ricarica() -> bool:
+    """Vero se la ricarica dopo un cambio di opzioni la fa Home Assistant.
+
+    Si legge lo STESSO attributo che legge Home Assistant (`automatic_reload` del flusso),
+    così le due metà, «HA ricarica» qui e «niente listener» in `__init__.py`, non possono
+    divergere: neanche in una prova che lo spegne per simulare un Home Assistant vecchio."""
+    return getattr(Omoda9OptionsFlow, "automatic_reload", False) is True
 
 
 def _clear_pin_lockout(hass: HomeAssistant, entry_id: str) -> None:
@@ -987,7 +993,7 @@ class Omoda9OptionsFlow(_BaseFlussoOpzioni):
 
     Le opzioni si applicano al setup, quindi un cambio vuole una ricarica. Dove c'è
     `OptionsFlowWithReload` la fa Home Assistant, e solo se le opzioni sono cambiate davvero;
-    altrove la fa il listener di `__init__.py` (vedi `OPZIONI_CON_RICARICA`)."""
+    altrove la fa il listener di `__init__.py` (vedi `opzioni_con_ricarica`)."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._entry = config_entry

@@ -249,25 +249,56 @@ async def test_riconfigura_pin_ricarica_una_volta_senza_avviso(
 
 @pytest.fixture
 def ha_senza_ricarica_dalle_opzioni(monkeypatch):
-    """Home Assistant più vecchio di `OptionsFlowWithReload`: torna il listener."""
+    """Home Assistant più vecchio di `OptionsFlowWithReload`: torna il listener.
+
+    Si spegne `automatic_reload`, cioè l'attributo che leggono TUTTE e due le metà: Home
+    Assistant (che allora non ricarica da sé) e `__init__.py` (che allora registra il
+    listener). Spegnere solo una delle due farebbe esplodere il flusso vero con un
+    ValueError, ed è quello che una versione precedente di questa prova faceva."""
     from custom_components.chery_connect import config_flow
 
-    monkeypatch.setattr(config_flow, "OPZIONI_CON_RICARICA", False)
+    monkeypatch.setattr(config_flow.Omoda9OptionsFlow, "automatic_reload", False,
+                        raising=False)
 
 
 async def test_su_ha_vecchio_il_listener_ricarica_ancora(
         hass, ha_senza_ricarica_dalle_opzioni, integrazione_avviata, monkeypatch):
-    """Il minimo dichiarato è il 2024.1: lì il cambio di opzioni passa ancora dal listener."""
+    """Il minimo dichiarato è il 2024.1: lì il cambio di opzioni passa ancora dal listener,
+    e dal flusso vero, come lo usa l'utente."""
     assert len(integrazione_avviata.update_listeners) == 1
+    chiamate = _spia_reload(hass, monkeypatch)
+
+    await _salva_opzioni(hass, integrazione_avviata, poll_normal_min=45)
+
+    assert integrazione_avviata.options["poll_normal_min"] == 45
+    assert chiamate == [integrazione_avviata.entry_id], \
+        "un cambio di opzioni non ha ricaricato l'entry"
+
+
+async def test_su_ha_vecchio_un_aggiornamento_dei_soli_dati_non_ricarica(
+        hass, ha_senza_ricarica_dalle_opzioni, integrazione_avviata, monkeypatch):
+    """Il filtro del listener (`_async_options_updated`): il backfill del nome scrive in
+    `entry.data`, e su HA vecchio non deve ricaricare l'entry appena avviata."""
     chiamate = _spia_reload(hass, monkeypatch)
 
     hass.config_entries.async_update_entry(
         integrazione_avviata,
-        options={**dict(integrazione_avviata.options or {}), "poll_normal_min": 45})
+        data={**integrazione_avviata.data, "vehicle_name": "Auto di prova"})
     await hass.async_block_till_done()
 
-    assert chiamate == [integrazione_avviata.entry_id], \
-        "un cambio di opzioni non ha ricaricato l'entry"
+    assert chiamate == [], "un aggiornamento dei soli dati ha ricaricato l'entry"
+
+
+async def test_su_ha_vecchio_opzioni_uguali_non_ricaricano(
+        hass, ha_senza_ricarica_dalle_opzioni, integrazione_avviata, monkeypatch):
+    await _salva_opzioni(hass, integrazione_avviata, poll_normal_min=45)
+    await hass.async_block_till_done()
+    # dopo la ricarica il coordinator nuovo ha applicato le opzioni nuove
+    chiamate = _spia_reload(hass, monkeypatch)
+
+    await _salva_opzioni(hass, integrazione_avviata, poll_normal_min=45)
+
+    assert chiamate == [], "opzioni identiche hanno ricaricato l'entry"
 
 
 # ───────── lo stato «auto sveglia» deve SCADERE ─────────

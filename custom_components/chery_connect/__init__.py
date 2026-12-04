@@ -260,9 +260,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator.async_start_drive_watch()
         # ricarica l'entry quando l'utente cambia le opzioni (es. intervalli di poll): su Home
         # Assistant recente lo fa il flusso delle opzioni stesso, e il listener NON deve
-        # esserci (vedi `config_flow.OPZIONI_CON_RICARICA`); qui resta per le versioni vecchie.
+        # esserci (vedi `config_flow.opzioni_con_ricarica`); qui resta per le versioni vecchie.
         from . import config_flow as _flusso
-        if not _flusso.OPZIONI_CON_RICARICA:
+        if not _flusso.opzioni_con_ricarica():
             entry.async_on_unload(entry.add_update_listener(_async_options_updated))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         # backfill identità veicolo (nome device dinamico) per gli entry creati prima che il
@@ -281,7 +281,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """Ricarica l'entry SOLO se sono cambiate davvero le opzioni.
 
     Serve solo su Home Assistant senza `OptionsFlowWithReload`: altrove non è registrato e la
-    ricarica la fa il flusso delle opzioni (vedi `config_flow.OPZIONI_CON_RICARICA`).
+    ricarica la fa il flusso delle opzioni (vedi `config_flow.opzioni_con_ricarica`).
 
     `add_update_listener` scatta a ogni `async_update_entry`, anche quando a cambiare è
     `entry.data` e non le opzioni. Due conseguenze, entrambe reali:
