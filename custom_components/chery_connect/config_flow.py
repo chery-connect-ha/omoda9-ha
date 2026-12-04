@@ -54,6 +54,18 @@ _LOGGER = logging.getLogger(__name__)
 # sottoprocessi di login (login_omoda.py, prova_token.py), NON più come voce di sys.path.
 _CORE = os.path.join(os.path.dirname(__file__), "core")
 
+# Chi ricarica l'entry quando cambiano le opzioni. Home Assistant recente lo fa da sé con
+# `OptionsFlowWithReload`, e vuole che l'integrazione NON abbia un update listener: con il
+# listener, ogni riconfigura e ogni riautenticazione (`async_update_reload_and_abort`)
+# scrive nel log «has an update listener and should use it for scheduling a reload», e il
+# flusso delle opzioni con ricarica automatica rifiuta proprio di partire (ValueError).
+# Sulle versioni che quella classe non ce l'hanno (il minimo dichiarato è il 2024.1) resta il
+# listener di prima, in `__init__.py`. Si decide in un posto solo, qui, e `__init__.py` legge
+# questo valore: le due metà non possono divergere.
+OPZIONI_CON_RICARICA = hasattr(config_entries, "OptionsFlowWithReload")
+_BaseFlussoOpzioni = (config_entries.OptionsFlowWithReload if OPZIONI_CON_RICARICA
+                      else config_entries.OptionsFlow)
+
 
 def _clear_pin_lockout(hass: HomeAssistant, entry_id: str) -> None:
     """P0-2: azzera anti-lockout PIN + taskId in cache del veicolo interessato.
@@ -967,11 +979,15 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                                       "reason": self._reauth_reason})
 
 
-class Omoda9OptionsFlow(config_entries.OptionsFlow):
+class Omoda9OptionsFlow(_BaseFlussoOpzioni):
     """Opzioni: i due intervalli (minuti) del poll telemetria. 0 = disattiva.
 
     `poll_normal_min` = a riposo/parcheggiata; `poll_charging_min` = quando l'auto è
-    attaccata alla colonnina (di norma più breve, per seguire la ricarica)."""
+    attaccata alla colonnina (di norma più breve, per seguire la ricarica).
+
+    Le opzioni si applicano al setup, quindi un cambio vuole una ricarica. Dove c'è
+    `OptionsFlowWithReload` la fa Home Assistant, e solo se le opzioni sono cambiate davvero;
+    altrove la fa il listener di `__init__.py` (vedi `OPZIONI_CON_RICARICA`)."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._entry = config_entry
