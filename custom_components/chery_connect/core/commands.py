@@ -269,6 +269,9 @@ CODE_MEANING = codes.CODE_MEANING
 SUCCESS_CODES = routing.SUCCESS_CODES
 FAILURE_CODES = routing.FAILURE_CODES
 RETRYABLE_CODES = routing.RETRYABLE_CODES
+# Il backend rifiuta una funzione che il costruttore non autorizza su questa auto. Dopo questo
+# codice `send()` rilegge la lista dei permessi una volta, che può essere cambiata.
+CODICE_NON_AUTORIZZATO = "A00084"
 
 
 class CommandError(Exception):
@@ -774,17 +777,37 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
             "Sessione scaduta — riautentica dall'avviso di Home Assistant (nuovo codice OTP)",
             reason="reauth")
 
-    # Lista permessi del veicolo: si legge UNA volta sola, qui, perché è l'unico punto in cui
+    # Lista permessi del veicolo: si legge al primo comando, qui, perché è l'unico punto in cui
     # token e tUserId sono già in mano (nessun login in più, nessun OTP). Se non si ottiene si
-    # memorizza `{}` e non si ritenta: non sapere è una condizione normale che non cambia nulla.
-    if ctx.permessi is None:
+    # memorizza `{}` e non si ritenta al comando dopo: non sapere è una condizione normale che
+    # non cambia nulla. L'unica rilettura è quella dopo un rifiuto `A00084`, più sotto.
+    letti_ora = ctx.permessi is None
+    if letti_ora:
         ctx.permessi = permessi.leggi(ctx, token, tuid)
 
-    # Tentativo 1 col taskId riusato (veloce). Se l'auto lo rifiuta come non valido/scaduto,
-    # lo si riconia (checkPassword) e si riprova UNA volta sola.
-    for attempt in (1, 2):
+    # Al massimo tre invii, e ognuno ha una causa sola che può capitare UNA volta:
+    #   * il taskId riusato è rifiutato come non valido/scaduto → lo si riconia
+    #     (checkPassword) e si riprova;
+    #   * la funzione è rifiutata come non autorizzata (`A00084`) → si rilegge la lista dei
+    #     permessi e si riprova, ma solo se la lista nuova cambia davvero la richiesta.
+    # Il secondo caso esiste perché la lista restava in memoria per tutta la vita
+    # dell'integrazione: letta vuota (lettura fallita) o prima che il costruttore negasse una
+    # funzione, faceva rifiutare la macro intera finché l'utente non ricaricava l'integrazione.
+    # Misurato il 2026-12-04: «Riscalda tutto» → A00084 con il lunotto nel corpo; dopo la
+    # ricarica la lista nuova lo negava, la macro partiva senza lunotto → A00079.
+    # Una lista appena letta in questo stesso comando non si rilegge: sarebbe la stessa.
+    riconia, riconiato, permessi_riletti = False, False, letti_ora
+    firma_precedente, dopo_rilettura = None, False
+    gia_avvisati: set[str] = set()
+    for _attempt in (1, 2, 3):
+        # Gli avvisi di questo giro si tengono da parte e si dicono solo se la richiesta parte
+        # davvero, e mai due volte lo stesso: un secondo giro rifà tutto l'adattamento, e
+        # ripetere «salto lunotto» consumerebbe lo spazio dell'esito (255 caratteri).
+        note_giro: list[str] = []
+        avvisa_giro = note_giro.append
         # get_taskid propaga CommandError (PIN/anti-lockout/sessione) col suo `reason`.
-        taskid, src = get_taskid(ctx, tuid, emit, force_mint=(attempt == 2))
+        taskid, src = get_taskid(ctx, tuid, emit, force_mint=riconia)
+        riconia = False
         if not taskid:
             # P1-2 (#30): nessun taskId MA nessuna eccezione = il conio è DISATTIVATO
             # (OMODA_MINT_TASKID=0) e non c'era un taskId né in env né su file. Il PIN non
@@ -804,7 +827,7 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
             body.update(params)    # override parametrico (temperatura/durata/controlType/piano)
         # La durata invece si controlla DOPO: `maxAirDuration` è un insieme di valori ammessi,
         # e un valore fuori insieme è invalido da chiunque arrivi — catalogo o utente.
-        _adatta_durata(c.get("endpoint"), body, ctx.caps, avvisa)
+        _adatta_durata(c.get("endpoint"), body, ctx.caps, avvisa_giro)
 
         # ── adattamento al veicolo (permessi.py) ─────────────────────────────────────────
         # Il backend valida il corpo campo per campo contro le voci figlie della categoria
@@ -821,13 +844,13 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         endpoint, saltati, nota = c.get("endpoint"), [], None
         if c.get("path"):
             if permessi.categoria_chiusa(c.get("categoria"), ctx.permessi or {}):
-                avvisa(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
+                avvisa_giro(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
         elif endpoint:
             endpoint, body, saltati, nota = permessi.adatta(endpoint, body, ctx.permessi or {})
             if nota:
-                avvisa(f"{c['name']}: {nota}")
+                avvisa_giro(f"{c['name']}: {nota}")
             if saltati:
-                avvisa(f"{c['name']}: non autorizzate su questa auto, salto "
+                avvisa_giro(f"{c['name']}: non autorizzate su questa auto, salto "
                        f"{nomi_saltati(saltati)}")
             # Il comando è condannato comunque: non c'è campo da togliere né porta alternativa, e
             # il rifiuto che sta per arrivare NON è un difetto dell'integrazione. Dirlo prima
@@ -836,7 +859,7 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
             # #1 la macro freddo pota quattro sedili E ha la categoria negata — dire solo «salto
             # i sedili» gli fa credere che il clima partirà, e non parte.
             if (avviso := permessi.verdetto(endpoint, ctx.permessi or {})):
-                avvisa(f"{c['name']}: {avviso}")
+                avvisa_giro(f"{c['name']}: {avviso}")
 
             # ── il corpo di ripiego non ha mai visto la scheda della vettura ────────────────
             # Quando l'instradamento cambia porta, il corpo non è più quello del catalogo: è
@@ -880,9 +903,25 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         # dire prima perché il rifiuto arriverà.
         avviso_ciclo = permessi.ciclo_non_autorizzato(endpoint, body, ctx.permessi or {})
         if avviso_ciclo:
-            avvisa(f"{c['name']}: {avviso_ciclo}")
+            avvisa_giro(f"{c['name']}: {avviso_ciclo}")
 
         url = ctx.tsp_host + (c.get("path") or ("/asc/vehicleControl/" + endpoint))
+
+        # Dopo la rilettura dei permessi: se la lista nuova non cambia né la porta né il corpo,
+        # rispedire porterebbe lo stesso rifiuto. Si resta sull'esito del giro prima, senza
+        # mandare niente all'auto. La firma si prende PRIMA dei campi di sistema (seq, taskId),
+        # che cambiano a ogni giro anche quando la richiesta è la stessa.
+        firma = (url, json.dumps(body, sort_keys=True, ensure_ascii=False, default=str))
+        # ⚠️ Solo nel giro che segue la rilettura: dopo un riconio del taskId la richiesta è
+        # per forza la stessa, ed è giusto rispedirla.
+        if dopo_rilettura and firma == firma_precedente:
+            break
+        dopo_rilettura = False
+        firma_precedente = firma
+        for nota_giro in note_giro:
+            if nota_giro not in gia_avvisati:
+                gia_avvisati.add(nota_giro)
+                avvisa(nota_giro)
 
         body.update({"clientType": "1", "seq": f"{ctx.vin}-{ts}",
                      "taskId": taskid, "vin": ctx.vin})
@@ -909,13 +948,28 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         except Exception:
             pass
 
-        # P2-5: la tabella dice se il taskId è da rifare. Al primo giro si riconia e si
+        # P2-5: la tabella dice se il taskId è da rifare. La prima volta si riconia e si
         # riprova, così l'utente non vede un falso errore per un taskId semplicemente scaduto.
         esito = routing.classifica(code, routing.CONTESTO_COMANDO)
-        if attempt == 1 and esito.riconia_taskid and ctx.mint_taskid:
+        if esito.riconia_taskid and ctx.mint_taskid and not riconiato:
             invalidate_taskid(ctx)
+            riconia = riconiato = True
             emit("taskId non più valido → lo rinnovo e riprovo…")
             continue
+        # Funzione non autorizzata: la lista in memoria può essere vecchia o vuota. Si rilegge
+        # UNA volta. Una lettura fallita (`IGNOTO`) o uguale a quella di prima non cambia
+        # niente, e l'esito resta il rifiuto. Il comando non è partito (A00084 = non eseguito),
+        # quindi riprovare non ripete un'azione sull'auto: manda solo la parte autorizzata di
+        # quello che l'utente ha chiesto.
+        if code == CODICE_NON_AUTORIZZATO and not permessi_riletti:
+            permessi_riletti = True
+            nuovi = permessi.leggi(ctx, token, tuid)
+            if nuovi and nuovi != ctx.permessi:
+                ctx.permessi = nuovi
+                dopo_rilettura = True
+                emit(f"{c['name']}: rifiutato ({code}), rileggo i permessi dell'auto e "
+                     "riprovo senza le funzioni negate…")
+                continue
         break
 
     meaning = CODE_MEANING.get(code, raw[:120])

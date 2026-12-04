@@ -584,6 +584,152 @@ def test_lista_in_errore_non_blocca_il_comando(core, cloud, ctx):
     assert ctx.permessi == {}                   # e non si ritenta al prossimo comando
 
 
+# ───────────────────── 6-bis. la lista vecchia e il rifiuto A00084 ─────────────────────
+# Misurato il 2026-12-04 su un'Omoda 9: la lista era in memoria da giorni, il lunotto vi
+# risultava consentito, «Riscalda tutto» partiva intero e il backend rifiutava TUTTA la macro
+# (A00084). Solo ricaricando l'integrazione la lista veniva riletta: il lunotto ora era negato,
+# la macro partiva senza → A00079. Questi test fissano la rilettura dopo il rifiuto.
+
+LUNOTTO_NEGATO = {**OMODA9, 20910: 0}
+
+
+def _rifiuta_col_lunotto(path, body):
+    return {"code": "A00084"} if "backDefrosting" in body else {"code": "A00079"}
+
+
+def test_rifiuto_rilegge_la_lista_e_riprova_senza_il_campo_negato(core, cloud, ctx):
+    """Il caso del 2026-12-04, dal tasto all'esito: un solo tocco, nessuna ricarica."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)                      # la lista vecchia, ancora in memoria
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(LUNOTTO_NEGATO))
+    cloud.on("/asc/vehicleControl/heatingControl", _rifiuta_col_lunotto)
+    detti, avvisi = [], []
+
+    esito = commands.send(ctx, "clima_riscalda_on", emit=detti.append, avvisa=avvisi.append)
+
+    invii = cloud.calls_to("/asc/vehicleControl/heatingControl")
+    assert len(invii) == 2
+    assert "backDefrosting" in invii[0]["body"]
+    assert "backDefrosting" not in invii[1]["body"]
+    assert invii[1]["body"]["mSeatHeating"] == "3"   # il resto della macro parte
+    assert "A00079" in esito and "saltate" in esito
+    assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
+    assert ctx.permessi[20910] == 0                  # la lista nuova resta per i comandi dopo
+    assert sum("salto" in m for m in avvisi) == 1, avvisi
+    assert any("rileggo i permessi" in m for m in detti), detti
+
+
+def test_dopo_la_rilettura_il_comando_dopo_parte_gia_potato(core, cloud, ctx):
+    """La lista riletta vale anche per i tocchi successivi: niente secondo rifiuto."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(LUNOTTO_NEGATO))
+    cloud.on("/asc/vehicleControl/heatingControl", _rifiuta_col_lunotto)
+
+    commands.send(ctx, "clima_riscalda_on")
+    commands.send(ctx, "clima_riscalda_on")
+
+    invii = cloud.calls_to("/asc/vehicleControl/heatingControl")
+    assert len(invii) == 3                           # 2 per il primo tocco, 1 per il secondo
+    assert "backDefrosting" not in invii[2]["body"]
+    assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
+
+
+def test_lista_riletta_uguale_non_rispedisce(core, cloud, ctx):
+    """Se la lista non è cambiata, la stessa richiesta avrebbe lo stesso rifiuto: non parte."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(OMODA9))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+
+    with pytest.raises(commands.CommandError) as err:
+        commands.send(ctx, "clima_riscalda_on")
+
+    assert err.value.code == "A00084"
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 1
+    assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
+
+
+def test_lista_cambiata_altrove_non_rispedisce_la_stessa_richiesta(core, cloud, ctx):
+    """Una voce cambiata che non tocca QUESTA richiesta (qui l'antifurto) non basta: si
+    confronta la richiesta che partirebbe, non la lista."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti({**OMODA9, 401: 0}))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+    avvisi = []
+
+    with pytest.raises(commands.CommandError):
+        commands.send(ctx, "clima_riscalda_on", avvisa=avvisi.append)
+
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 1
+    assert ctx.permessi[401] == 0                    # la lista nuova si tiene comunque
+
+
+def test_rilettura_fallita_tiene_la_lista_di_prima(core, cloud, ctx):
+    """Una rilettura in errore non sa niente: non cancella quello che si sapeva."""
+    commands = core["commands"]
+    ctx.permessi = dict(LUNOTTO_NEGATO)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", raises=TimeoutError("timeout finto"))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+
+    with pytest.raises(commands.CommandError):
+        commands.send(ctx, "clima_riscalda_on")
+
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 1
+    assert ctx.permessi == LUNOTTO_NEGATO
+
+
+def test_si_rilegge_una_volta_sola_per_comando(core, cloud, ctx):
+    """Anche se il secondo invio è rifiutato di nuovo, ci si ferma: niente giri a vuoto."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(LUNOTTO_NEGATO))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+
+    with pytest.raises(commands.CommandError) as err:
+        commands.send(ctx, "clima_riscalda_on")
+
+    assert err.value.code == "A00084"
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 2
+    assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
+
+
+def test_lista_appena_letta_non_si_rilegge(core, cloud, ctx):
+    """Al primo comando la lista è fresca: rileggerla subito darebbe la stessa risposta."""
+    commands = core["commands"]
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(OMODA9))
+    cloud.on("/asc/vehicleControl/heatingControl", code="A00084")
+
+    with pytest.raises(commands.CommandError):
+        commands.send(ctx, "clima_riscalda_on")
+
+    assert cloud.count("/tsp/v1/app/vmc/queryVehicleAuthority") == 1
+    assert cloud.count("/asc/vehicleControl/heatingControl") == 1
+
+
+def test_rilettura_e_riconio_nello_stesso_comando(core, cloud, ctx):
+    """Le due cause di un nuovo invio sono indipendenti: un taskId scaduto dopo la rilettura
+    si riconia lo stesso, e la richiesta (uguale) si rispedisce."""
+    commands = core["commands"]
+    ctx.permessi = dict(OMODA9)
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti(LUNOTTO_NEGATO))
+    risposte = iter([{"code": "A00084"}, {"code": FX.TASKID_INVALID_CODES[0]},
+                     {"code": "A00079"}])
+    cloud.on("/asc/vehicleControl/heatingControl", lambda path, body: next(risposte))
+    avvisi = []
+
+    esito = commands.send(ctx, "clima_riscalda_on", avvisa=avvisi.append)
+
+    invii = cloud.calls_to("/asc/vehicleControl/heatingControl")
+    assert len(invii) == 3
+    assert "backDefrosting" not in invii[1]["body"] and "backDefrosting" not in invii[2]["body"]
+    assert invii[1]["body"]["taskId"] != invii[2]["body"]["taskId"] or cloud.count(
+        "checkPassword") >= 2, "il taskId doveva essere ri-coniato"
+    assert "A00079" in esito
+    assert sum("salto" in m for m in avvisi) == 1, avvisi
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # 2026-08-10 — tre buchi chiusi dopo la revisione avversariale del pacchetto
 # «funzioni inesplorate» (vedi 40_permessi/ e FUNZIONI_INESPLORATE_20260810.md).
