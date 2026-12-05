@@ -137,6 +137,27 @@ def _unit_for_model(spec: _RtSpec, vehicle_model: str | None) -> str | None:
 CHARGE_STATE_MAP = {"0": "Non in ricarica", "1": "In ricarica", "2": "Ricarica completata"}
 APPT_CHARGE_STATE_MAP = {"0": "Disattivata", "1": "Attiva", "2": "In esecuzione"}
 FAST_GUN_MAP = {"0": "Scollegata", "1": "Collegata", "2": "Collegata (ricarica rapida)"}
+SUNROOF_MOVEMENT_MAP = {
+    "1": "Tetto socchiuso",
+    "2": "Tetto chiuso",
+    "3": "Tetto in apertura",
+    "4": "Tetto in chiusura",
+    "8": "Tetto completamente aperto",
+}
+
+
+def _sunroof_movement_status(value) -> str:
+    raw = str(value).strip()
+    if raw in SUNROOF_MOVEMENT_MAP.values():
+        return raw
+    try:
+        numeric = float(raw)
+    except (TypeError, ValueError):
+        return raw
+    if not numeric.is_integer():
+        return f"Sconosciuto ({raw})"
+    code = str(int(numeric))
+    return SUNROOF_MOVEMENT_MAP.get(code, f"Sconosciuto ({code})")
 
 
 # Nomi alternativi dell'autonomia elettrica: la PHEV manda `pureElectricRange`, una BEV
@@ -545,6 +566,16 @@ class Omoda9FieldSensor(_Omoda9RestoreSensor):
         if spec.get("diag"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    @property
+    def native_value(self):
+        value = super().native_value
+        if self._kind == "sunroof_movement" and value is not None:
+            return translate_status(
+                _sunroof_movement_status(value),
+                self.coordinator.hass.config.language,
+            )
+        return value
+
     def _live_value(self):
         v = self.coordinator.data.get("fields", {}).get(self._key)
         if v is None:
@@ -553,6 +584,8 @@ class Omoda9FieldSensor(_Omoda9RestoreSensor):
             return "Bloccata" if str(v) in ("0", "0.0") else "Sbloccata"
         if self._kind == "level":
             return f"Livello {v}"
+        if self._kind == "sunroof_movement":
+            return _sunroof_movement_status(v)
         return str(v)
 
 
