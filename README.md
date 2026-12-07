@@ -169,6 +169,16 @@ tires:
     temperature: sensor.my_front_left_temperature
 ```
 
+For a top-down vehicle-status view with animated doors and windows, sunroof, hood, and tailgate,
+add **OMODA Vehicle Status**:
+
+```yaml
+type: custom:omoda-vehicle-status-card
+```
+
+The card reads the integration's door, window, hood, trunk, sunroof, sunroof-blind, tailgate, and
+lock entities. It is read-only; click an item to open its Home Assistant more-info dialog.
+
 Options (all optional):
 
 | Option | What it does |
@@ -183,7 +193,8 @@ auto-loads the cards, but the companion app doesn't always pick that up. **Add t
 manually once**: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add resource**, use
 `/chery_connect_card/chery-card.js` for Chery Card or
 `/chery_connect_card/omoda-temperature-card.js` for OMODA Temperatura or
-`/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring, and choose
+`/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring or
+`/chery_connect_card/omoda-vehicle-status-card.js` for OMODA Vehicle Status, and choose
 **JavaScript module**. Then fully close and reopen the app (if it still shows the old state,
 **App configuration → Debugging → Reset frontend cache** first). You only need to add the
 resource once; it applies to every dashboard.

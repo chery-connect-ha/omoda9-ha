@@ -31,6 +31,7 @@ _CARD_PATH = f"/{DOMAIN}_card"
 _CARD_URL = f"{_CARD_PATH}/chery-card.js"
 _TEMPERATURE_CARD_URL = f"{_CARD_PATH}/omoda-temperature-card.js"
 _TYRE_CARD_URL = f"{_CARD_PATH}/omoda-tyre-card.js"
+_VEHICLE_STATUS_CARD_URL = f"{_CARD_PATH}/omoda-vehicle-status-card.js"
 
 
 def _card_fingerprint(path: str) -> str:
@@ -75,6 +76,12 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         except OSError as err:
             _LOGGER.warning("Unable to fingerprint the OMODA tyre card: %s", err)
             tyre_fingerprint = ""
+        try:
+            vehicle_status_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-vehicle-status-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA vehicle status card: %s", err)
+            vehicle_status_fingerprint = ""
         temperature_url = _TEMPERATURE_CARD_URL
         query = []
         if version:
@@ -91,10 +98,19 @@ async def _async_register_card(hass: HomeAssistant) -> None:
             query.append(f"sha={tyre_fingerprint}")
         if query:
             tyre_url += "?" + "&".join(query)
+        vehicle_status_url = _VEHICLE_STATUS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if vehicle_status_fingerprint:
+            query.append(f"sha={vehicle_status_fingerprint}")
+        if query:
+            vehicle_status_url += "?" + "&".join(query)
         versioned_urls = (
             f"{_CARD_URL}?v={version}" if version else _CARD_URL,
             temperature_url,
             tyre_url,
+            vehicle_status_url,
         )
         for url in versioned_urls:
             add_extra_js_url(hass, url)
