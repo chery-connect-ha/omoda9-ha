@@ -129,6 +129,44 @@ Minimal config just works:
 type: custom:chery-card
 ```
 
+For an OMODA app-inspired temperature screen, add **OMODA Temperatura**:
+
+```yaml
+type: custom:omoda-temperature-card
+```
+
+It controls the integration climate entity, available seat heating/ventilation switches,
+windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
+climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
+and switch entities:
+
+```yaml
+type: custom:omoda-temperature-card
+climate_entity: climate.chery_connect_climate
+seats:
+  - name: Kierowca
+    heating: switch.chery_connect_driver_seat_heating
+    ventilation: switch.chery_connect_driver_seat_ventilation
+```
+
+For an OMODA app-inspired tyre screen showing each wheel's pressure and temperature, add
+**OMODA Tyre Monitoring**:
+
+```yaml
+type: custom:omoda-tyre-card
+```
+
+The card uses the integration's four tyre pressure and temperature sensors automatically.
+If your entity IDs differ, override only the affected wheel in `tires`:
+
+```yaml
+type: custom:omoda-tyre-card
+tires:
+  - position: front_left
+    pressure: sensor.my_front_left_pressure
+    temperature: sensor.my_front_left_temperature
+```
+
 Options (all optional):
 
 | Option | What it does |
@@ -138,12 +176,15 @@ Options (all optional):
 | `show_all: true` | Also list every remaining entity, grouped |
 | `entities: [...]` | Append your own rows (entity ids) |
 
-**Card shows "Configuration error" on the mobile app (but works on desktop)?** The integration
-auto-loads the card, but the companion app doesn't always pick that up. **Add the resource
-manually once** and it works: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add
-resource**, URL `/chery_connect_card/chery-card.js`, type **JavaScript module**. Then fully close and
-reopen the app (if it still shows the old state, **App configuration → Debugging → Reset
-frontend cache** first). You only need to add the resource once; it applies to every dashboard.
+**A card shows "Configuration error" on the mobile app (but works on desktop)?** The integration
+auto-loads the cards, but the companion app doesn't always pick that up. **Add the resource
+manually once**: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add resource**, use
+`/chery_connect_card/chery-card.js` for Chery Card or
+`/chery_connect_card/omoda-temperature-card.js` for OMODA Temperatura or
+`/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring, and choose
+**JavaScript module**. Then fully close and reopen the app (if it still shows the old state,
+**App configuration → Debugging → Reset frontend cache** first). You only need to add the
+resource once; it applies to every dashboard.
 
 ## Changing settings later
 
