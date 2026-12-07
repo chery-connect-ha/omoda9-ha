@@ -138,7 +138,8 @@ type: custom:omoda-temperature-card
 It controls the integration climate entity, available seat heating/ventilation switches,
 windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
 climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
-and switch entities:
+and switch entities. Seat, steering-wheel, and window controls are overlaid on their positions
+in a top-down cabin illustration:
 
 ```yaml
 type: custom:omoda-temperature-card
