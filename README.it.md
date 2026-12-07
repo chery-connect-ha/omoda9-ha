@@ -174,6 +174,16 @@ tires:
     temperature: sensor.my_front_left_temperature
 ```
 
+Per una vista dall'alto dello stato del veicolo, con porte e finestrini animati, tetto apribile,
+cofano e portellone, aggiungi **OMODA Stato veicolo**:
+
+```yaml
+type: custom:omoda-vehicle-status-card
+```
+
+La card legge le entità di porte, finestrini, cofano, baule, tetto, tendina del tetto e serratura.
+È di sola lettura; tocca una voce per aprire i dettagli dell'entità in Home Assistant.
+
 Opzioni (tutte facoltative):
 
 | Opzione | Cosa fa |
@@ -188,7 +198,8 @@ carica le card da sola, ma l'app companion non sempre la recepisce. **Aggiungi l
 una volta**: **Impostazioni → Dashboard → ⋮ (in alto a destra) → Risorse → + Aggiungi risorsa**,
 usa `/chery_connect_card/chery-card.js` per Chery Card oppure
 `/chery_connect_card/omoda-temperature-card.js` per OMODA Temperatura oppure
-`/chery_connect_card/omoda-tyre-card.js` per OMODA Monitoraggio pneumatici, e scegli **Modulo
+`/chery_connect_card/omoda-tyre-card.js` per OMODA Monitoraggio pneumatici oppure
+`/chery_connect_card/omoda-vehicle-status-card.js` per OMODA Stato veicolo, e scegli **Modulo
 JavaScript**. Poi chiudi e riapri del tutto l'app (se resta lo stato vecchio, prima
 **Configurazione app → Debug → Reimposta cache del frontend**). La risorsa si aggiunge una volta
 sola; vale per tutte le dashboard.
