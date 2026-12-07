@@ -144,7 +144,8 @@ ventilazione dei sedili, sbrinamento e disappannamento del parabrezza, riscaldam
 lunotto e riscaldamento del volante. Per usare entity_id diversi per clima o sedili, imposta
 `climate_entity` e sostituisci `seats` con un elenco di nomi e interruttori dei sedili. I comandi
 dei sedili, del volante e dei vetri sono sovrapposti alle rispettive posizioni nella vista
-dall'alto dell'abitacolo:
+dall'alto dell'abitacolo. I due pulsanti sopra i controlli del clima attivano le funzioni
+«Raffredda tutto» e «Riscalda tutto» dell'integrazione:
 
 ```yaml
 type: custom:omoda-temperature-card

@@ -139,7 +139,8 @@ It controls the integration climate entity, available seat heating/ventilation s
 windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
 climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
 and switch entities. Seat, steering-wheel, and window controls are overlaid on their positions
-in a top-down cabin illustration:
+in a top-down cabin illustration. The two preset buttons above the climate controls run the
+integration's "Cool everything" and "Heat everything" switches:
 
 ```yaml
 type: custom:omoda-temperature-card
