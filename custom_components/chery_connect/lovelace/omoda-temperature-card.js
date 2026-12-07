@@ -31,24 +31,28 @@ class OmodaTemperatureCard extends HTMLElement {
           entity: "switch.chery_connect_windshield_defrost",
           icon: "mdi:car-defrost-front",
           position: "front",
+          location: "front-glass",
         },
         {
           name: "Odparowanie szyby",
           entity: "switch.chery_connect_windshield_defog",
           icon: "mdi:car-defrost-front",
           position: "front",
+          location: "front-defog",
         },
         {
           name: "Kierownica",
           entity: "switch.chery_connect_steering_wheel_heating",
           icon: "mdi:steering",
           position: "front",
+          location: "steering",
         },
         {
           name: "Tylna szyba",
           entity: "switch.chery_connect_rear_window_heating",
           icon: "mdi:car-defrost-rear",
           position: "rear",
+          location: "rear-glass",
         },
       ],
     }, config || {});
@@ -99,16 +103,18 @@ class OmodaTemperatureCard extends HTMLElement {
     const climateStatus = !climate ? "Brak klimatyzacji"
       : (climateAvailable ? (isOn ? "Włączona" : "Wyłączona") : "Niedostępna");
     const seats = Array.isArray(this.config.seats) ? this.config.seats : [];
-    const seatMarkup = seats.map((seat) => {
+    const seatPositions = ["driver", "passenger", "rear-left", "rear-right"];
+    const seatMarkup = seats.map((seat, index) => {
       if (!seat || typeof seat !== "object") return "";
       const heat = this._seatButton(seat.heating, "mdi:car-seat-heater", `Ogrzewanie: ${seat.name || "fotel"}`);
       const ventilation = this._seatButton(
         seat.ventilation, "mdi:car-seat-cooler", `Wentylacja: ${seat.name || "fotel"}`);
       if (!heat && !ventilation) return "";
-      return `<section class="seat">
-        <div class="seat-name"><ha-icon icon="mdi:car-seat"></ha-icon>${this._escape(seat.name || "Fotel")}</div>
+      const position = seatPositions.includes(seat.position) ? seat.position : seatPositions[index];
+      if (!position) return "";
+      return `<div class="seat-overlay ${position}">
         <div class="seat-actions">${heat}${ventilation}</div>
-      </section>`;
+      </div>`;
     }).join("");
     const comfortControls = Array.isArray(this.config.comfort_controls)
       ? this.config.comfort_controls : [];
@@ -118,14 +124,22 @@ class OmodaTemperatureCard extends HTMLElement {
       .map((control) => {
         const state = control.entity && hass.states[control.entity];
         if (!state) return "";
+        const validLocations = ["front-glass", "front-defog", "steering", "rear-glass"];
+        const fallbackLocation = position === "rear" ? "rear-glass" : "front-glass";
+        const location = validLocations.includes(control.location) ? control.location : fallbackLocation;
         const active = state.state === "on";
-        const unavailable = ["unavailable", "unknown"].includes(state.state);
-        return `<button class="comfort-control ${active ? "active" : ""}" type="button"
-          data-switch="${this._escape(control.entity)}" aria-label="${this._escape(control.name || "Komfort")}"
-          ${unavailable ? "disabled" : ""}>
-          <ha-icon icon="${this._escape(control.icon || "mdi:car")}"></ha-icon>
-          <span>${this._escape(control.name || "Komfort")}</span>
-          <small>${active ? "Wł." : "Wył."}</small></button>`;
+        const unknown = state.state === "unknown";
+        const unavailable = state.state === "unavailable"
+          || (unknown && location !== "rear-glass");
+        const steering = location === "steering";
+        return `<div class="control-overlay ${location}">
+          <button class="comfort-control ${active ? "active" : ""}" type="button"
+            data-switch="${this._escape(control.entity)}" aria-label="${this._escape(control.name || "Komfort")}"
+            title="${this._escape(control.name || "Komfort")}" ${unavailable ? "disabled" : ""}>
+            <ha-icon icon="${this._escape(control.icon || "mdi:car")}"></ha-icon>
+            ${steering ? "" : `<span>${this._escape(control.name || "Komfort")}</span>`}
+            <small>${unknown ? "?" : (active ? "Wł." : "Wył.")}</small></button>
+        </div>`;
       }).join("");
     const frontComfortMarkup = renderComfortControls("front");
     const rearComfortMarkup = renderComfortControls("rear");
@@ -154,18 +168,13 @@ class OmodaTemperatureCard extends HTMLElement {
             </button>
           </section>
         ` : `<div class="empty">Nie znaleziono encji klimatyzacji. Ustaw <code>climate_entity</code> w konfiguracji karty.</div>`}
-        ${frontComfortMarkup ? `<section class="cabin">
-          <div class="section-title">Przód pojazdu</div>
-          <div class="comfort-controls">${frontComfortMarkup}</div>
-        </section>` : ""}
-        ${seatMarkup ? `<section class="cabin">
-          <div class="section-title">Komfort foteli</div>
-          <div class="seats">${seatMarkup}</div>
-        </section>` : ""}
-        ${rearComfortMarkup ? `<section class="cabin">
-          <div class="section-title">Tył pojazdu</div>
-          <div class="comfort-controls">${rearComfortMarkup}</div>
-        </section>` : ""}
+        <section class="cabin-map" aria-label="Sterowanie komfortem w kabinie">
+          <img class="cabin-image" src="/chery_connect_card/omoda-temperature-cabin.png"
+            alt="Widok kabiny samochodu z góry">
+          ${frontComfortMarkup}
+          ${seatMarkup}
+          ${rearComfortMarkup}
+        </section>
         <div class="error" role="status" hidden></div>
       </div>`;
     this._climateId = climateId;
@@ -251,29 +260,39 @@ class OmodaTemperatureCard extends HTMLElement {
           background: #edf5f6; cursor: pointer; font-size: .86rem; font-weight: 600; }
         .power ha-icon { --mdc-icon-size: 18px; }
         .power.power-on { color: #fff; background: #4e9cac; }
-        .cabin { margin-top: 20px; padding: 0 2px 2px; }
-        .section-title { margin: 0 0 10px 2px; color: #607983; font-size: .78rem;
-          font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-        .seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-        .seat { min-width: 0; padding: 12px 10px; border: 1px solid rgba(151,187,198,.22);
-          border-radius: 16px; background: rgba(255,255,255,.8); }
-        .seat-name { display: flex; align-items: center; gap: 6px; color: #46616b; font-size: .79rem; }
-        .seat-name ha-icon { --mdc-icon-size: 18px; color: #83a5ae; }
-        .seat-actions { display: flex; gap: 6px; margin-top: 10px; }
-        .seat-control { display: inline-flex; flex: 1; align-items: center; justify-content: center;
-          gap: 4px; min-width: 0; padding: 7px 4px; border: 0; border-radius: 10px;
-          color: #778d95; background: #f1f6f7; cursor: pointer; font-size: .68rem; }
-        .seat-control ha-icon { --mdc-icon-size: 17px; }
+        .cabin-map { position: relative; width: min(100%, 430px); aspect-ratio: 600 / 680;
+          margin: 20px auto 0; overflow: hidden; border: 1px solid rgba(151,187,198,.22);
+          border-radius: 20px; background: #e4e8ee; }
+        .cabin-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .seat-overlay, .control-overlay { position: absolute; z-index: 1; transform: translate(-50%, -50%); }
+        .seat-overlay.driver { left: 25%; top: 41%; }
+        .seat-overlay.passenger { left: 75%; top: 41%; }
+        .seat-overlay.rear-left { left: 25%; top: 85%; }
+        .seat-overlay.rear-right { left: 75%; top: 85%; }
+        .seat-actions { display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+        .seat-control { display: inline-flex; align-items: center; justify-content: center;
+          gap: 3px; min-width: 0; padding: 5px 5px; border: 1px solid rgba(151,187,198,.25);
+          border-radius: 10px; color: #657d85; background: rgba(255,255,255,.92);
+          box-shadow: 0 2px 7px rgba(48,75,84,.12); cursor: pointer; font-size: .62rem; }
+        .seat-control ha-icon { --mdc-icon-size: 16px; }
         .seat-control.active { color: #357f90; background: #e2f3f6; }
         .seat-control:disabled { opacity: .4; cursor: default; }
-        .comfort-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-        .comfort-control { display: inline-flex; align-items: center; justify-content: flex-start;
-          gap: 5px; min-width: 0; min-height: 34px; padding: 7px 6px; border: 0;
-          border-radius: 10px; color: #778d95; background: #f1f6f7;
-          cursor: pointer; font-size: .68rem; }
+        .control-overlay.front-glass { left: 30%; top: 8%; }
+        .control-overlay.front-defog { left: 70%; top: 8%; }
+        .control-overlay.steering { left: 25%; top: 19%; }
+        .control-overlay.rear-glass { left: 50%; top: 94%; }
+        .comfort-control { display: inline-flex; align-items: center; justify-content: center;
+          gap: 4px; min-width: 0; min-height: 32px; padding: 6px 8px; border: 1px solid rgba(151,187,198,.25);
+          border-radius: 10px; color: #657d85; background: rgba(255,255,255,.94);
+          box-shadow: 0 2px 7px rgba(48,75,84,.12); cursor: pointer; font-size: .62rem; }
         .comfort-control ha-icon { flex: none; --mdc-icon-size: 17px; color: #83a5ae; }
-        .comfort-control span { flex: 1; text-align: left; }
-        .comfort-control small { color: var(--secondary-text-color); font-size: .62rem; }
+        .comfort-control span { max-width: 110px; overflow: hidden; text-align: left; text-overflow: ellipsis;
+          white-space: nowrap; }
+        .comfort-control small { color: var(--secondary-text-color); font-size: .58rem; }
+        .control-overlay.steering .comfort-control { width: 40px; height: 40px; padding: 4px;
+          flex-direction: column; gap: 0; border-radius: 50%; }
+        .control-overlay.steering .comfort-control ha-icon { --mdc-icon-size: 19px; }
+        .control-overlay.steering .comfort-control small { font-size: .48rem; line-height: 1; }
         .comfort-control.active { color: #357f90; background: #e2f3f6; }
         .comfort-control.active ha-icon { color: #357f90; }
         .comfort-control:disabled { opacity: .4; cursor: default; }
@@ -283,9 +302,11 @@ class OmodaTemperatureCard extends HTMLElement {
           color: var(--error-color, #b3261e); background: rgba(179,38,30,.08); font-size: .82rem; }
         @media (max-width: 360px) {
           .app { padding: 14px; }
-          .seat { padding: 10px 7px; }
-          .seat-control { font-size: .62rem; }
-          .comfort-control { gap: 4px; padding: 7px 5px; font-size: .62rem; }
+          .seat-control { gap: 2px; padding: 5px 3px; font-size: .58rem; }
+          .seat-control ha-icon { --mdc-icon-size: 14px; }
+          .comfort-control { gap: 3px; padding: 5px 6px; font-size: .58rem; }
+          .comfort-control span { max-width: 82px; }
+          .control-overlay.steering .comfort-control { width: 36px; height: 36px; }
         }
       `;
       this.content = document.createElement("div");

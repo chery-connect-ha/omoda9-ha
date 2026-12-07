@@ -142,7 +142,9 @@ type: custom:omoda-temperature-card
 Controlla l'entità clima dell'integrazione, gli interruttori disponibili per riscaldamento e
 ventilazione dei sedili, sbrinamento e disappannamento del parabrezza, riscaldamento del
 lunotto e riscaldamento del volante. Per usare entity_id diversi per clima o sedili, imposta
-`climate_entity` e sostituisci `seats` con un elenco di nomi e interruttori dei sedili:
+`climate_entity` e sostituisci `seats` con un elenco di nomi e interruttori dei sedili. I comandi
+dei sedili, del volante e dei vetri sono sovrapposti alle rispettive posizioni nella vista
+dall'alto dell'abitacolo:
 
 ```yaml
 type: custom:omoda-temperature-card
