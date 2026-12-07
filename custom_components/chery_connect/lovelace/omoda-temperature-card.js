@@ -102,6 +102,30 @@ class OmodaTemperatureCard extends HTMLElement {
     const isOn = climateAvailable && climate.state !== "off";
     const climateStatus = !climate ? "Brak klimatyzacji"
       : (climateAvailable ? (isOn ? "Włączona" : "Wyłączona") : "Niedostępna");
+    const presets = [
+      {
+        name: "Całe chłodzenie",
+        entity: "switch.chery_connect_cool_everything",
+        icon: "mdi:snowflake",
+      },
+      {
+        name: "Całe ogrzewanie",
+        entity: "switch.chery_connect_heat_everything",
+        icon: "mdi:heat-wave",
+      },
+    ];
+    const presetMarkup = presets.map((preset) => {
+      const state = hass.states[preset.entity];
+      if (!state) return "";
+      const active = state.state === "on";
+      const unavailable = ["unavailable", "unknown"].includes(state.state);
+      return `<button class="preset-control ${active ? "active" : ""}" type="button"
+        data-switch="${preset.entity}" aria-label="${preset.name}"
+        ${unavailable ? "disabled" : ""}>
+        <ha-icon icon="${preset.icon}"></ha-icon>
+        <span>${preset.name}</span><small>${active ? "Wł." : "Wył."}</small>
+      </button>`;
+    }).join("");
     const seats = Array.isArray(this.config.seats) ? this.config.seats : [];
     const seatPositions = ["driver", "passenger", "rear-left", "rear-right"];
     const seatMarkup = seats.map((seat, index) => {
@@ -152,6 +176,9 @@ class OmodaTemperatureCard extends HTMLElement {
             <span class="dot"></span>${climateStatus}
           </div>
         </header>
+        ${presetMarkup ? `<section class="preset-controls" aria-label="Presety klimatyzacji">
+          ${presetMarkup}
+        </section>` : ""}
         ${climate ? `
           <section class="temperature">
             <div class="temp-label"><ha-icon icon="mdi:thermometer"></ha-icon> Temperatura docelowa</div>
@@ -241,6 +268,18 @@ class OmodaTemperatureCard extends HTMLElement {
           background: rgba(255,255,255,.82); border-radius: 99px; padding: 8px 11px; font-size: .75rem; }
         .dot { width: 7px; height: 7px; border-radius: 50%; background: #98aab1; }
         .status.on .dot { background: #44b89a; box-shadow: 0 0 0 3px rgba(68,184,154,.14); }
+        .preset-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px; margin-top: 16px; }
+        .preset-control { display: flex; align-items: center; justify-content: center; gap: 7px;
+          min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid rgba(151,187,198,.25);
+          border-radius: 14px; color: #607983; background: rgba(255,255,255,.84);
+          box-shadow: 0 3px 10px rgba(66,115,130,.05); cursor: pointer; font-size: .76rem; }
+        .preset-control ha-icon { flex: none; --mdc-icon-size: 18px; color: #83a5ae; }
+        .preset-control span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .preset-control small { flex: none; color: var(--secondary-text-color); font-size: .66rem; }
+        .preset-control.active { color: #357f90; background: #e2f3f6; border-color: rgba(53,127,144,.2); }
+        .preset-control.active ha-icon { color: #357f90; }
+        .preset-control:disabled { opacity: .45; cursor: default; }
         .temperature { margin-top: 20px; padding: 18px; border: 1px solid rgba(151,187,198,.22);
           border-radius: 22px; background: rgba(255,255,255,.84); text-align: center;
           box-shadow: 0 8px 24px rgba(66,115,130,.07); }
