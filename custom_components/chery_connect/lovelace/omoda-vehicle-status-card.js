@@ -164,7 +164,7 @@ const VEHICLE_STATUS_SVG = `
       <path d="m203 285 11 73v82h-14Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_fl" class="movable-part" d="m203 286 11 72v81h-14Z"
         fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width=".8"/>
-      <rect x="191" y="388" width="3.5" height="22" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
+      <rect id="handle_fl" class="movable-part" x="191" y="388" width="3.5" height="22" rx="1.5" fill="#1e293b" stroke="#94a3b8"/>
       <g id="mirror_fl"><path d="M189 292c-17 4-30 14-32 22-1 4 4 6 13 3l21-11Z" fill="#1e242b" stroke="#0f1318"/>
         <path d="m188 293-29 19c7-1 19-7 31-12Z" fill="#f1f5f9"/></g>
     </g>
@@ -173,14 +173,14 @@ const VEHICLE_STATUS_SVG = `
       <path d="M200 444h14v121l-12 20Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_rl" class="movable-part" d="M200 445h14v120l-12 19Z"
         fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width=".8"/>
-      <rect x="191" y="518" width="3.5" height="22" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
+      <rect id="handle_rl" class="movable-part" x="191" y="518" width="3.5" height="22" rx="1.5" fill="#1e293b" stroke="#94a3b8"/>
     </g>
     <g id="door_fr" class="movable-part" filter="url(#panelShadow)">
       <path d="M412 285h-15l3 155h13c1-55 1-110-1-155Z" fill="url(#bodyBase)" stroke="#64748b" stroke-width="1.3"/>
       <path d="m397 285-11 73v82h14Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_fr" class="movable-part" d="m397 286-11 72v81h14Z"
         fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width=".8"/>
-      <rect x="405.5" y="388" width="3.5" height="22" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
+      <rect id="handle_fr" class="movable-part" x="405.5" y="388" width="3.5" height="22" rx="1.5" fill="#1e293b" stroke="#94a3b8"/>
       <g id="mirror_fr"><path d="M411 292c17 4 30 14 32 22 1 4-4 6-13 3l-21-11Z" fill="#1e242b" stroke="#0f1318"/>
         <path d="m412 293 29 19c-7-1-19-7-31-12Z" fill="#f1f5f9"/></g>
     </g>
@@ -189,7 +189,7 @@ const VEHICLE_STATUS_SVG = `
       <path d="M400 444h-14v121l12 20Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_rr" class="movable-part" d="M400 445h-14v120l12 19Z"
         fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width=".8"/>
-      <rect x="405.5" y="518" width="3.5" height="22" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
+      <rect id="handle_rr" class="movable-part" x="405.5" y="518" width="3.5" height="22" rx="1.5" fill="#1e293b" stroke="#94a3b8"/>
     </g>
   </g>
 </svg>`;
@@ -285,7 +285,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
       return state.state;
     }
     if (key === "tailgate_moving") return this._isOpen(state) ? "W ruchu" : "Spoczynek";
-    if (key === "sunroof_blind") return this._isOpen(state) ? "Zasłonięta" : "Odsłonięta";
+    if (key === "sunroof_blind") return this._isOpen(state) ? "Odsłonięta" : "Zasłonięta";
     const opened = this._isOpen(state);
     if (["hood", "trunk", "sunroof", "front_left_door", "front_right_door",
       "rear_left_door", "rear_right_door", "front_left_window", "front_right_window",
@@ -301,7 +301,9 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const missing = !state || ["unknown", "unavailable"].includes(state.state);
     const active = item.key === "lock"
       ? state && state.state === "unlocked"
-      : this._isOpen(state);
+      : item.key === "sunroof_blind"
+        ? this._isOpen(state)
+        : this._isOpen(state);
     return `<button class="status-row ${active ? "active" : ""} ${missing ? "missing" : ""}"
       type="button" data-entity="${this._escape(entityId)}" ${state ? "" : "disabled"}>
       <span class="indicator"></span><span class="row-label">${this._escape(item.label)}</span>
@@ -358,7 +360,9 @@ class OmodaVehicleStatusCard extends HTMLElement {
       .filter((state) => !["unknown", "unavailable"].includes(state.state));
     const openCount = items.filter((item) => {
       const state = this._state(hass, item.key);
-      return item.key === "lock" ? state && state.state === "unlocked" : this._isOpen(state);
+      if (item.key === "lock") return state && state.state === "unlocked";
+      if (item.key === "sunroof_blind") return this._isOpen(state);
+      return this._isOpen(state);
     }).length;
     const summary = openCount
       ? `${openCount} otwartych / aktywnych`
@@ -391,6 +395,12 @@ class OmodaVehicleStatusCard extends HTMLElement {
     this._setSvgState("window_rl", entityOpen("rear_left_window"), null, 0.12);
     this._setSvgState("window_fr", entityOpen("front_right_window"), null, 0.12);
     this._setSvgState("window_rr", entityOpen("rear_right_window"), null, 0.12);
+    const lockState = this._state(hass, "lock");
+    const unlocked = lockState && lockState.state === "unlocked";
+    this._setSvgState("handle_fl", unlocked, "translate(-10 0)", null);
+    this._setSvgState("handle_rl", unlocked, "translate(-10 0)", null);
+    this._setSvgState("handle_fr", unlocked, "translate(10 0)", null);
+    this._setSvgState("handle_rr", unlocked, "translate(10 0)", null);
     this._setSvgState("sunroof_front_panel", entityOpen("sunroof"), "translate(0 28)", null);
     const hoodOpen = entityOpen("hood");
     this._setSvgState("hood_assembly", hoodOpen, "matrix(1 0 0 0.45 0 147.4)", null);
