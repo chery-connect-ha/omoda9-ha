@@ -163,8 +163,9 @@ ruota, aggiungi **OMODA Monitoraggio pneumatici**:
 type: custom:omoda-tyre-card
 ```
 
-La card usa automaticamente i quattro sensori di pressione e temperatura dell'integrazione.
-Se gli entity_id sono diversi, modifica solo la ruota interessata in `tires`:
+La card usa automaticamente i quattro sensori di pressione, temperatura e avviso pneumatici
+dell'integrazione. Lo stato `on` indica un avviso segnalato dal veicolo; `off` significa che non
+ci sono avvisi. Se gli entity_id sono diversi, modifica solo la ruota interessata in `tires`:
 
 ```yaml
 type: custom:omoda-tyre-card
@@ -172,6 +173,7 @@ tires:
   - position: front_left
     pressure: sensor.my_front_left_pressure
     temperature: sensor.my_front_left_temperature
+    warning: binary_sensor.my_front_left_tire_warning
 ```
 
 Per una vista dall'alto dello stato del veicolo, con porte e finestrini animati, tetto apribile,
