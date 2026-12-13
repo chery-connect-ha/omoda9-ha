@@ -158,8 +158,9 @@ For an OMODA app-inspired tyre screen showing each wheel's pressure and temperat
 type: custom:omoda-tyre-card
 ```
 
-The card uses the integration's four tyre pressure and temperature sensors automatically.
-If your entity IDs differ, override only the affected wheel in `tires`:
+The card uses the integration's four tyre pressure, temperature, and warning entities
+automatically. A warning entity in the `on` state means the vehicle reported a tyre alert;
+`off` means no alert. If your entity IDs differ, override only the affected wheel in `tires`:
 
 ```yaml
 type: custom:omoda-tyre-card
@@ -167,6 +168,7 @@ tires:
   - position: front_left
     pressure: sensor.my_front_left_pressure
     temperature: sensor.my_front_left_temperature
+    warning: binary_sensor.my_front_left_tire_warning
 ```
 
 For a top-down vehicle-status view with animated doors and windows, sunroof, hood, and tailgate,

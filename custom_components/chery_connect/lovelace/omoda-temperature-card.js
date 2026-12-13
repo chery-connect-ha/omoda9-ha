@@ -261,7 +261,7 @@ class OmodaTemperatureCard extends HTMLElement {
       style.textContent = `
         ha-card { overflow: hidden; border-radius: 26px; }
         .app { padding: 18px; color: var(--primary-text-color); background:
-          radial-gradient(ellipse at 50% 0%, #dff5fc 0, #f3fbfd 48%, var(--card-background-color) 100%); }
+          radial-gradient(ellipse at 50% 28%, #f9fcfc 0, #eff7f8 70%, #e8f3f5 100%); }
         .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         h1 { margin: 3px 0 0; font-size: 1.35rem; font-weight: 600; }
         .status { display: flex; align-items: center; gap: 7px; color: var(--secondary-text-color);

@@ -103,43 +103,59 @@ const VEHICLE_STATUS_SVG = `
         <path d="M244 366h112c6 0 10 4 10 10v95H234v-95c0-6 4-10 10-10Z" fill="url(#glassReflection)"/>
       </g>
     </g>
+    <g id="engine_bay" class="movable-part" opacity="0">
+      <path d="M247 166h106c8 0 14 6 14 14v72c0 8-6 14-14 14H247c-8 0-14-6-14-14v-72c0-8 6-14 14-14Z"
+        fill="#111820" stroke="#020617" stroke-width="2"/>
+      <rect x="260" y="176" width="80" height="62" rx="9" fill="#252f39" stroke="#64748b" stroke-width="1.5"/>
+      <path d="M270 185h60v14h-60zm0 22h60v22h-60z"
+        fill="#111820" stroke="#475569" stroke-width="1.5"/>
+      <path d="M274 190h52m-52 6h52m-50 20h48m-48 6h48m-48 6h48"
+        fill="none" stroke="#64748b" stroke-width="1.2"/>
+      <rect x="242" y="188" width="13" height="42" rx="4" fill="#374151" stroke="#94a3b8"/>
+      <rect x="345" y="188" width="13" height="42" rx="4" fill="#1f2937" stroke="#64748b"/>
+      <path d="M255 248h90m-79 7h68" fill="none" stroke="#475569" stroke-width="3"/>
+    </g>
     <g id="hood_assembly">
       <path d="M212 146c26-18 150-18 176 0 8 32 10 82 6 122-49-12-139-12-188 0-4-40-2-90 6-122Z"
         fill="url(#hoodGrad)" stroke="#94a3b8" stroke-width="1.3"/>
       <path d="M234 148c-2 37-2 77 2 110m130-110c2 37 2 77-2 110"
         fill="none" stroke="#d8dee6" stroke-width="2.2"/>
     </g>
+    <g id="hood_hinges" class="movable-part" opacity="0">
+      <path d="M230 265h20v6h-20zm120 0h20v6h-20z"
+        fill="#334155" stroke="#0f172a" stroke-width="1"/>
+      <path d="M236 268h8m112 0h8" stroke="#94a3b8" stroke-width="1.5"/>
+    </g>
     <g id="trunk_opening" class="movable-part" opacity="0">
-      <path d="M222 588c46 7 110 7 156 0l10 64c-53 10-123 10-176 0Z"
-        fill="#e8edf0" stroke="#64748b" stroke-width="2"/>
       <path d="M233 596c40 6 94 6 134 0l5 47c-43 7-101 7-144 0Z"
-        fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
-      <path d="M246 603c32 5 76 5 108 0M245 635c33 5 77 5 110 0"
-        fill="none" stroke="#d8e0e5" stroke-width="1.5"/>
-      <path d="M235 598v43m131-43v43" fill="none" stroke="#d8e0e5" stroke-width="2"/>
+        fill="#f8fafc"/>
     </g>
     <g id="trunk_bumper">
       <path d="m208 654 184 0-6 32c-51 10-121 10-172 0Z"
         fill="url(#bodyBase)" stroke="#94a3b8" stroke-width="1.2"/>
-      <path d="M204 666c31 10 161 10 192 0" fill="none" stroke="#dc2626" stroke-width="3.2"/>
     </g>
-    <g id="trunk_assembly" class="movable-part" filter="url(#panelShadow)">
+    <g id="trunk_assembly" class="movable-part">
       <path id="trunk_lid" d="M222 588c46 7 110 7 156 0l10 64c-53 10-123 10-176 0Z"
         fill="url(#windshieldGrad)" stroke="#0f172a" stroke-width="1.5"/>
-      <path id="trunk_lid_interior" d="M232 593c40 6 96 6 136 0l7 54c-44 8-106 8-150 0Z"
-        fill="#e8edf0" stroke="#64748b" stroke-width="1.5" opacity="0"/>
-      <g id="trunk_lid_details" class="movable-part" opacity="0">
-        <path d="M244 601c33 5 79 5 112 0m-113 35c34 5 80 5 114 0"
-          fill="none" stroke="#f8fafc" stroke-width="2"/>
-        <path d="M252 618h96" fill="none" stroke="#cbd5e1" stroke-width="1"/>
-      </g>
-      <g id="trunk_lid_exterior_trim" class="movable-part">
-        <path d="m218 584 2 10c45 7 115 7 160 0l2-10c-47 8-117 8-164 0Z"
-          fill="#e2e8f0" stroke="#94a3b8" stroke-width=".8"/>
-        <rect x="278" y="588" width="44" height="3" rx="1.5" fill="#ef4444"/>
-      </g>
+      <path d="m218 584 2 10c45 7 115 7 160 0l2-10c-47 8-117 8-164 0Z"
+        fill="#e2e8f0" stroke="#94a3b8" stroke-width=".8"/>
+      <path d="M214 649c48 9 124 9 172 0" fill="none" stroke="#ef4444" stroke-width="4"/>
     </g>
-    <g id="door_fl" class="movable-part" style="transform-origin:188px 285px" filter="url(#panelShadow)">
+    <g id="trunk_open_lid" class="movable-part" opacity="0" filter="url(#panelShadow)">
+      <path d="M222 652c46 8 110 8 156 0l13 61c-53 11-129 11-182 0Z"
+        fill="#dce4e9" stroke="#64748b" stroke-width="2"/>
+      <path d="M234 659c39 7 93 7 132 0l9 46c-45 8-105 8-150 0Z"
+        fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      <path d="M228 661c44 6 100 6 144 0v23c-48 8-96 8-144 0Z"
+        fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width="1.2"/>
+      <path d="M240 663c40 4 80 4 120 0" fill="none" stroke="#cbd5e1" stroke-opacity=".55" stroke-width="1.5"/>
+      <path d="M248 687c33 5 73 5 106 0m-101 15c31 4 65 4 96 0"
+        fill="none" stroke="#d8e0e5" stroke-width="1.5"/>
+      <path d="M225 653h150" fill="none" stroke="#475569" stroke-width="3"/>
+      <path d="M237 657l15 11m111-11-15 11" fill="none" stroke="#94a3b8" stroke-width="2"/>
+      <path d="M213 710c50 10 124 10 174 0" fill="none" stroke="#ef4444" stroke-width="4"/>
+    </g>
+    <g id="door_fl" class="movable-part" filter="url(#panelShadow)">
       <path d="M188 285h15l-3 155h-13c-1-55-1-110 1-155Z" fill="url(#bodyBase)" stroke="#64748b" stroke-width="1.3"/>
       <path d="m203 285 11 73v82h-14Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_fl" class="movable-part" d="m203 286 11 72v81h-14Z"
@@ -148,14 +164,14 @@ const VEHICLE_STATUS_SVG = `
       <g id="mirror_fl"><path d="M189 292c-17 4-30 14-32 22-1 4 4 6 13 3l21-11Z" fill="#1e242b" stroke="#0f1318"/>
         <path d="m188 293-29 19c7-1 19-7 31-12Z" fill="#f1f5f9"/></g>
     </g>
-    <g id="door_rl" class="movable-part" style="transform-origin:187px 444px" filter="url(#panelShadow)">
+    <g id="door_rl" class="movable-part" filter="url(#panelShadow)">
       <path d="M187 444h13l2 141h-13c-2-50-2-100-2-141Z" fill="url(#bodyBase)" stroke="#64748b" stroke-width="1.3"/>
       <path d="M200 444h14v121l-12 20Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_rl" class="movable-part" d="M200 445h14v120l-12 19Z"
         fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width=".8"/>
       <rect x="191" y="518" width="3.5" height="22" rx="1.5" fill="#cbd5e1" stroke="#64748b"/>
     </g>
-    <g id="door_fr" class="movable-part" style="transform-origin:412px 285px" filter="url(#panelShadow)">
+    <g id="door_fr" class="movable-part" filter="url(#panelShadow)">
       <path d="M412 285h-15l3 155h13c1-55 1-110-1-155Z" fill="url(#bodyBase)" stroke="#64748b" stroke-width="1.3"/>
       <path d="m397 285-11 73v82h14Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_fr" class="movable-part" d="m397 286-11 72v81h14Z"
@@ -164,7 +180,7 @@ const VEHICLE_STATUS_SVG = `
       <g id="mirror_fr"><path d="M411 292c17 4 30 14 32 22 1 4-4 6-13 3l-21-11Z" fill="#1e242b" stroke="#0f1318"/>
         <path d="m412 293 29 19c-7-1-19-7-31-12Z" fill="#f1f5f9"/></g>
     </g>
-    <g id="door_rr" class="movable-part" style="transform-origin:413px 444px" filter="url(#panelShadow)">
+    <g id="door_rr" class="movable-part" filter="url(#panelShadow)">
       <path d="M413 444h-13l-2 141h13c2-50 2-100 2-141Z" fill="url(#bodyBase)" stroke="#64748b" stroke-width="1.3"/>
       <path d="M400 444h-14v121l12 20Z" fill="none" stroke="#1e293b" stroke-width="2"/>
       <path id="window_rr" class="movable-part" d="M400 445h-14v120l12 19Z"
@@ -345,30 +361,31 @@ class OmodaVehicleStatusCard extends HTMLElement {
 
   _updateSvg(hass) {
     const entityOpen = (key) => this._isOpen(this._state(hass, key));
-    this._setSvgState("door_fl", entityOpen("front_left_door"), "rotate(-42 188 285)", null);
-    this._setSvgState("door_rl", entityOpen("rear_left_door"), "rotate(-38 187 444)", null);
-    this._setSvgState("door_fr", entityOpen("front_right_door"), "rotate(42 412 285)", null);
-    this._setSvgState("door_rr", entityOpen("rear_right_door"), "rotate(38 413 444)", null);
+    this._setSvgState("door_fl", entityOpen("front_left_door"), "rotate(42 203 285)", null);
+    this._setSvgState("door_rl", entityOpen("rear_left_door"), "rotate(38 200 444)", null);
+    this._setSvgState("door_fr", entityOpen("front_right_door"), "rotate(-42 397 285)", null);
+    this._setSvgState("door_rr", entityOpen("rear_right_door"), "rotate(-38 400 444)", null);
     this._setSvgState("window_fl", entityOpen("front_left_window"), null, 0.12);
     this._setSvgState("window_rl", entityOpen("rear_left_window"), null, 0.12);
     this._setSvgState("window_fr", entityOpen("front_right_window"), null, 0.12);
     this._setSvgState("window_rr", entityOpen("rear_right_window"), null, 0.12);
     this._setSvgState("sunroof_front_panel", entityOpen("sunroof"), "translate(0 28)", null);
-    this._setSvgState("hood_assembly", entityOpen("hood"), "translate(0 -16)", null);
+    const hoodOpen = entityOpen("hood");
+    this._setSvgState("hood_assembly", hoodOpen, "matrix(1 0 0 0.45 0 147.4)", null);
+    const engineBay = this.svg.querySelector(`#${this._svgPrefix}engine_bay`);
+    const hoodHinges = this.svg.querySelector(`#${this._svgPrefix}hood_hinges`);
+    if (engineBay) engineBay.setAttribute("opacity", hoodOpen ? "1" : "0");
+    if (hoodHinges) hoodHinges.setAttribute("opacity", hoodOpen ? "1" : "0");
     const trunkOpen = entityOpen("trunk") || entityOpen("tailgate_moving");
-    this._setSvgState("trunk_assembly", trunkOpen, "translate(0 76)", null);
+    this._setSvgState("trunk_assembly", trunkOpen, null, null);
     this._setSvgState("trunk_opening", trunkOpen, null, null);
+    this._setSvgState("trunk_open_lid", trunkOpen, "translate(0 -64)", null);
+    const trunkAssembly = this.svg.querySelector(`#${this._svgPrefix}trunk_assembly`);
     const trunkOpening = this.svg.querySelector(`#${this._svgPrefix}trunk_opening`);
-    const trunkLid = this.svg.querySelector(`#${this._svgPrefix}trunk_lid`);
-    const trunkLidInterior = this.svg.querySelector(`#${this._svgPrefix}trunk_lid_interior`);
-    const trunkLidDetails = this.svg.querySelector(`#${this._svgPrefix}trunk_lid_details`);
-    const trunkLidExteriorTrim = this.svg.querySelector(`#${this._svgPrefix}trunk_lid_exterior_trim`);
+    const trunkOpenLid = this.svg.querySelector(`#${this._svgPrefix}trunk_open_lid`);
+    if (trunkAssembly) trunkAssembly.setAttribute("opacity", trunkOpen ? "0" : "1");
     if (trunkOpening) trunkOpening.setAttribute("opacity", trunkOpen ? "1" : "0");
-    if (trunkLid) trunkLid.setAttribute("fill",
-      trunkOpen ? "#dce4e9" : "url(#" + this._svgPrefix + "windshieldGrad)");
-    if (trunkLidInterior) trunkLidInterior.setAttribute("opacity", trunkOpen ? "1" : "0");
-    if (trunkLidDetails) trunkLidDetails.setAttribute("opacity", trunkOpen ? "1" : "0");
-    if (trunkLidExteriorTrim) trunkLidExteriorTrim.setAttribute("opacity", trunkOpen ? "0" : "1");
+    if (trunkOpenLid) trunkOpenLid.setAttribute("opacity", trunkOpen ? "1" : "0");
   }
 
   set hass(hass) {
@@ -379,7 +396,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
       style.textContent = `
         ha-card { overflow: hidden; border-radius: 24px; }
         .app { padding: 18px; color: var(--primary-text-color); background:
-          radial-gradient(ellipse at 50% 0%, #e9f4f7 0, var(--card-background-color) 72%); }
+          radial-gradient(ellipse at 50% 28%, #f9fcfc 0, #eff7f8 70%, #e8f3f5 100%); }
         .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
         h1 { margin: 0; font-size: 1.28rem; font-weight: 650; }
         .header p { margin: 4px 0 0; color: var(--secondary-text-color); font-size: .78rem; }
@@ -388,7 +405,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         .summary.warning { color: #9a5a16; background: rgba(245,166,35,.17); }
         .vehicle { width: min(100%, 430px); margin: 4px auto 0; }
         .vehicle svg { display: block; width: 100%; height: auto; overflow: visible; }
-        .status-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .status-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
         .status-group { min-width: 0; padding: 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.16));
           border-radius: 16px; background: var(--card-background-color); }
         .status-group h2 { margin: 0 0 7px; color: var(--secondary-text-color); font-size: .72rem;

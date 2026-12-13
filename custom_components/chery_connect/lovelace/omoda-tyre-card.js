@@ -3,27 +3,31 @@ class OmodaTyreCard extends HTMLElement {
     const defaults = [
       {
         position: "front_left",
-        label: "Przednia L",
+        label: "Przednia lewa",
         pressure: "sensor.chery_connect_tire_pressure_front_left",
         temperature: "sensor.chery_connect_tire_temperature_front_left",
+        warning: "binary_sensor.chery_connect_tire_warning_front_left",
       },
       {
         position: "front_right",
-        label: "Przednia P",
+        label: "Przednia prawa",
         pressure: "sensor.chery_connect_tire_pressure_front_right",
         temperature: "sensor.chery_connect_tire_temperature_front_right",
+        warning: "binary_sensor.chery_connect_tire_warning_front_right",
       },
       {
         position: "rear_left",
-        label: "Tylna L",
+        label: "Tylna lewa",
         pressure: "sensor.chery_connect_tire_pressure_rear_left",
         temperature: "sensor.chery_connect_tire_temperature_rear_left",
+        warning: "binary_sensor.chery_connect_tire_warning_rear_left",
       },
       {
         position: "rear_right",
-        label: "Tylna P",
+        label: "Tylna prawa",
         pressure: "sensor.chery_connect_tire_pressure_rear_right",
         temperature: "sensor.chery_connect_tire_temperature_rear_right",
+        warning: "binary_sensor.chery_connect_tire_warning_rear_right",
       },
     ];
     const supplied = config || {};
@@ -57,6 +61,28 @@ class OmodaTyreCard extends HTMLElement {
     return unit ? `${state.state} ${unit}` : state.state;
   }
 
+  _warningMarkup(tire) {
+    const state = this._hass.states[tire.warning];
+    const position = {
+      front_left: "przednia lewa",
+      front_right: "przednia prawa",
+      rear_left: "tylna lewa",
+      rear_right: "tylna prawa",
+    }[tire.position] || tire.label;
+    const available = this._available(state);
+    const active = available && state.state === "on";
+    const status = !available ? "Brak danych" : active ? "Aktywne" : "Brak";
+    const entityAttribute = state
+      ? `data-entity="${this._escape(tire.warning)}"`
+      : "";
+
+    return `<div class="warning-status ${active ? "active" : available ? "clear" : "missing"}"
+      role="status" aria-label="Ostrzeżenie opon — ${this._escape(position)}: ${status}"
+      ${entityAttribute}>
+      <span class="warning-dot"></span><span>Ostrzeżenie: ${status}</span>
+    </div>`;
+  }
+
   _tireMarkup(tire, side) {
     const pressure = this._hass.states[tire.pressure];
     const temperature = this._hass.states[tire.temperature];
@@ -71,6 +97,7 @@ class OmodaTyreCard extends HTMLElement {
         <div class="position">${this._escape(tire.label)}</div>
         <div class="pressure">${this._escape(this._value(pressure))}</div>
         <div class="temperature">${this._escape(this._value(temperature))}</div>
+        ${this._warningMarkup(tire)}
       </div>
     </div>`;
   }
@@ -105,7 +132,8 @@ class OmodaTyreCard extends HTMLElement {
           ${rearRight}
         </section>
         <div class="hint" ${tires.some((tire) => tire && (this._available(this._hass.states[tire.pressure])
-          || this._available(this._hass.states[tire.temperature]))) ? "hidden" : ""}>
+          || this._available(this._hass.states[tire.temperature])
+          || this._available(this._hass.states[tire.warning]))) ? "hidden" : ""}>
           Dane pojawią się po otrzymaniu telemetrii z samochodu.
         </div>
       </div>`;
@@ -129,10 +157,19 @@ class OmodaTyreCard extends HTMLElement {
           object-fit: contain; }
         .tire { display: flex; align-items: center; justify-content: center; min-width: 0; cursor: pointer; }
         .readings { min-width: 0; text-align: center; }
-        .position { color: var(--secondary-text-color); font-size: .62rem; line-height: 1.25; white-space: nowrap; }
+        .position { color: var(--secondary-text-color); font-size: .62rem; line-height: 1.25; }
         .pressure { margin-top: 4px; color: var(--primary-text-color); font-size: .86rem; font-weight: 600;
           white-space: nowrap; }
         .temperature { margin-top: 3px; color: #8a969a; font-size: .78rem; white-space: nowrap; }
+        .warning-status { display: flex; align-items: center; justify-content: center; gap: 3px;
+          margin-top: 4px; color: var(--secondary-text-color); font-size: .56rem; line-height: 1.2;
+          cursor: pointer; }
+        .warning-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #98aab1; }
+        .warning-status.active { color: var(--error-color, #b3261e); font-weight: 600; }
+        .warning-status.active .warning-dot { background: var(--error-color, #b3261e);
+          box-shadow: 0 0 0 2px rgba(179,38,30,.12); }
+        .warning-status.clear .warning-dot { background: #44b89a; }
+        .warning-status.missing { cursor: default; }
         .tire:hover .pressure { color: var(--primary-color); }
         .hint { margin-top: 5px; color: var(--secondary-text-color); text-align: center; font-size: .75rem; }
         .hint[hidden] { display: none; }
