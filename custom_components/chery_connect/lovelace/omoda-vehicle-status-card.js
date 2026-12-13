@@ -401,7 +401,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
     this._setSvgState("handle_rl", unlocked, "translate(-10 0)", null);
     this._setSvgState("handle_fr", unlocked, "translate(10 0)", null);
     this._setSvgState("handle_rr", unlocked, "translate(10 0)", null);
-    this._setSvgState("sunroof_front_panel", entityOpen("sunroof"), "translate(0 28)", null);
+    this._setSvgState("sunroof_front_panel", entityOpen("sunroof"), "translate(0 72)", null);
     const hoodOpen = entityOpen("hood");
     this._setSvgState("hood_assembly", hoodOpen, "matrix(1 0 0 0.45 0 147.4)", null);
     const engineBay = this.svg.querySelector(`#${this._svgPrefix}engine_bay`);
