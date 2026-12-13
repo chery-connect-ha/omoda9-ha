@@ -131,15 +131,19 @@ const VEHICLE_STATUS_SVG = `
         fill="#f8fafc"/>
     </g>
     <g id="trunk_bumper">
-      <path d="m208 654 184 0-6 32c-51 10-121 10-172 0Z"
+      <path d="m208 684 184 0-6 10c-51 3-121 3-172 0Z"
         fill="url(#bodyBase)" stroke="#94a3b8" stroke-width="1.2"/>
     </g>
     <g id="trunk_assembly" class="movable-part">
-      <path id="trunk_lid" d="M222 588c46 7 110 7 156 0l10 64c-53 10-123 10-176 0Z"
-        fill="url(#windshieldGrad)" stroke="#0f172a" stroke-width="1.5"/>
+      <path id="trunk_lid" d="M212 588c52 7 124 7 176 0l10 64c-59 10-137 10-196 0Z"
+        fill="url(#bodyBase)" stroke="#94a3b8" stroke-width="1.5"/>
+      <path d="M224 610c42 6 110 6 152 0l8 70c-48 8-120 8-168 0Z"
+        fill="url(#windowGlassGrad)" stroke="#0f172a" stroke-width="1.2"/>
+      <path d="M270 673c20 3 40 3 60 0" fill="none" stroke="#ef4444"
+        stroke-width="4" stroke-linecap="round"/>
       <path d="m218 584 2 10c45 7 115 7 160 0l2-10c-47 8-117 8-164 0Z"
         fill="#e2e8f0" stroke="#94a3b8" stroke-width=".8"/>
-      <path d="M214 649c48 9 124 9 172 0" fill="none" stroke="#ef4444" stroke-width="4"/>
+      <path d="M214 695c48 9 124 9 172 0" fill="none" stroke="#ef4444" stroke-width="4"/>
     </g>
     <g id="trunk_open_lid" class="movable-part" opacity="0" filter="url(#panelShadow)">
       <path d="M222 652c46 8 110 8 156 0l13 61c-53 11-129 11-182 0Z"
@@ -230,6 +234,28 @@ class OmodaVehicleStatusCard extends HTMLElement {
     if (!this._svgPrefix) {
       OmodaVehicleStatusCard._nextId = (OmodaVehicleStatusCard._nextId || 0) + 1;
       this._svgPrefix = `vehicle-status-${OmodaVehicleStatusCard._nextId}-`;
+    }
+  }
+
+  async _loadSvg(hass) {
+    if (this._svgLoading) return;
+    this._svgLoading = true;
+    try {
+      const response = await fetch(`/chery_connect_card/omoda-vehicle-status.svg?v=${Date.now()}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`Nie udało się pobrać SVG: ${response.status}`);
+      const svg = await response.text();
+      this._svgMarkup = svg
+        .replace(/id="/g, `id="${this._svgPrefix}`)
+        .replace(/url\(#/g, `url(#${this._svgPrefix}`)
+        .replace(/href="#/g, `href="#${this._svgPrefix}`);
+      this._render(hass);
+    } catch (error) {
+      console.error("OMODA vehicle status: unable to load vehicle SVG", error);
+      this.content.innerHTML = '<div class="vehicle-load-error">Nie udało się załadować grafiki pojazdu</div>';
+    } finally {
+      this._svgLoading = false;
     }
   }
 
@@ -337,17 +363,13 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const summary = openCount
       ? `${openCount} otwartych / aktywnych`
       : (known.length ? "Wszystko zamknięte" : "Oczekiwanie na dane");
-    const svgMarkup = VEHICLE_STATUS_SVG
-      .replace(/id="/g, `id="${this._svgPrefix}`)
-      .replace(/url\(#/g, `url(#${this._svgPrefix}`);
-
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
           <div><h1>${this._escape(this.config.title)}</h1><p>Drzwi, okna i elementy nadwozia</p></div>
           <div class="summary ${openCount ? "warning" : ""}">${this._escape(summary)}</div>
         </header>
-        <div class="vehicle">${svgMarkup}</div>
+        <div class="vehicle">${this._svgMarkup || ""}</div>
         <div class="status-groups">
           ${groups.map((group) => `<section class="status-group">
             <h2>${this._escape(group.title)}</h2>
@@ -379,13 +401,18 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const trunkOpen = entityOpen("trunk") || entityOpen("tailgate_moving");
     this._setSvgState("trunk_assembly", trunkOpen, null, null);
     this._setSvgState("trunk_opening", trunkOpen, null, null);
-    this._setSvgState("trunk_open_lid", trunkOpen, "translate(0 -64)", null);
     const trunkAssembly = this.svg.querySelector(`#${this._svgPrefix}trunk_assembly`);
     const trunkOpening = this.svg.querySelector(`#${this._svgPrefix}trunk_opening`);
     const trunkOpenLid = this.svg.querySelector(`#${this._svgPrefix}trunk_open_lid`);
-    if (trunkAssembly) trunkAssembly.setAttribute("opacity", trunkOpen ? "0" : "1");
+    if (trunkAssembly) {
+      trunkAssembly.setAttribute("opacity", trunkOpen ? "0" : "1");
+      trunkAssembly.style.display = trunkOpen ? "none" : "inline";
+    }
     if (trunkOpening) trunkOpening.setAttribute("opacity", trunkOpen ? "1" : "0");
-    if (trunkOpenLid) trunkOpenLid.setAttribute("opacity", trunkOpen ? "1" : "0");
+    if (trunkOpenLid) {
+      trunkOpenLid.setAttribute("opacity", trunkOpen ? "1" : "0");
+      trunkOpenLid.style.display = trunkOpen ? "inline" : "none";
+    }
   }
 
   set hass(hass) {
@@ -445,6 +472,10 @@ class OmodaVehicleStatusCard extends HTMLElement {
           }));
         }
       });
+    }
+    if (!this._svgMarkup) {
+      this._loadSvg(hass);
+      return;
     }
     this._render(hass);
   }
