@@ -29,7 +29,7 @@
      inkscape:window-x="-8"
      inkscape:window-y="-8"
      inkscape:window-maximized="1"
-     inkscape:current-layer="trunk_open_lid" />
+     inkscape:current-layer="omoda_9_vehicle" />
   <defs
      id="defs34">
     <linearGradient
@@ -282,9 +282,9 @@
     <filter
        id="panelShadow"
        x="-0.037037037"
-       y="-0.0070921986"
+       y="-0.0084526267"
        width="1.0740741"
-       height="1.0321071">
+       height="1.0334675">
       <feDropShadow
          dx="0"
          dy="6"
@@ -304,7 +304,7 @@
        y1="901.88883"
        x2="259.878"
        y2="901.88883"
-       gradientTransform="matrix(1.4825793,0,0,0.50595044,-0.49049623,146.65635)"
+       gradientTransform="matrix(1.4825793,0,0,0.36578372,-0.49049624,267.81649)"
        gradientUnits="userSpaceOnUse" />
     <linearGradient
        inkscape:collect="always"
@@ -324,7 +324,7 @@
        y1="965.66967"
        x2="242.51707"
        y2="965.66967"
-       gradientTransform="matrix(1.6473374,0,0,0.45534794,-0.49049622,146.65635)"
+       gradientTransform="matrix(1.6473374,0,0,0.32919996,-0.49049622,267.81649)"
        gradientUnits="userSpaceOnUse" />
     <linearGradient
        inkscape:collect="always"
@@ -709,7 +709,8 @@
     <g
        id="trunk_assembly"
        class="movable-part"
-       style="display:inline">
+       style="display:inline"
+       transform="matrix(1,0,0,1.3831956,0,-223.78624)">
       <path
          id="trunk_lid"
          d="m 212,588 c 52,7 124,7 176,0 l 10,64 c -59,10 -137,10 -196,0 z"
@@ -718,10 +719,10 @@
          stroke-width="1.5"
          style="fill:url(#linearGradient1)" />
       <path
-         d="m 223.56582,594.48585 c 42.03173,5.02937 110.08309,5.02937 152.11482,0 l 8.00604,58.67594 c -48.03626,6.70582 -120.09064,6.70582 -168.1269,0 z"
+         d="m 223.53955,594.45678 c 42.04625,4.62248 110.12111,4.62248 152.16736,0 l 8.0088,53.92894 c -48.05285,6.1633 -120.13211,6.1633 -168.18496,0 z"
          fill="url(#windowGlassGrad)"
          stroke="#0f172a"
-         stroke-width="1.09907"
+         stroke-width="1.05386"
          id="path68"
          style="fill:url(#linearGradient91)" />
       <path
@@ -752,15 +753,6 @@
        opacity="0"
        filter="url(#panelShadow)"
        style="display:none">
-      <path
-         d="m 213.37352,651.1942 c 41.71771,0.14321 127.20224,-0.61033 168.91996,-0.75355 l -1.02456,27.54255 c -47.73121,11.24296 -121.77704,10.86619 -167.62439,-0.37677 z"
-         fill="url(#windowGlassGrad)"
-         stroke="#0f172a"
-         stroke-width="0.817829"
-         id="path68-2-2"
-         style="display:inline;opacity:1;fill:#28220b"
-         inkscape:label="bags"
-         sodipodi:nodetypes="ccccc" />
       <path
          d="m 202.9463,635.93926 h 194.80038 l -6.35219,10.71993 c -53.99358,3.21599 -128.10242,3.21599 -182.096,0 z"
          fill="url(#bodyBase)"
@@ -836,9 +828,10 @@
          width="3.5"
          height="22"
          rx="1.5"
-         fill="#cbd5e1"
-         stroke="#64748b"
-         id="rect81" />
+         fill="#1e293b"
+         stroke="#94a3b8"
+         id="handle_fl"
+         class="movable-part" />
       <g
          id="mirror_fl">
         <path
@@ -881,9 +874,10 @@
          width="3.5"
          height="22"
          rx="1.5"
-         fill="#cbd5e1"
-         stroke="#64748b"
-         id="rect85" />
+         fill="#1e293b"
+         stroke="#94a3b8"
+         id="handle_rl"
+         class="movable-part" />
     </g>
     <g
        id="door_fr"
@@ -914,9 +908,10 @@
          width="3.5"
          height="22"
          rx="1.5"
-         fill="#cbd5e1"
-         stroke="#64748b"
-         id="rect87" />
+         fill="#1e293b"
+         stroke="#94a3b8"
+         id="handle_fr"
+         class="movable-part" />
       <g
          id="mirror_fr">
         <path
@@ -959,9 +954,19 @@
          width="3.5"
          height="22"
          rx="1.5"
-         fill="#cbd5e1"
-         stroke="#64748b"
-         id="rect91" />
+         fill="#1e293b"
+         stroke="#94a3b8"
+         id="handle_rr"
+         class="movable-part" />
     </g>
+    <path
+       d="m 220.89386,652.28212 c 39.07065,0.13884 119.13106,-0.59172 158.20172,-0.73057 l -0.95956,26.70266 c -44.70258,10.90012 -114.05009,10.53484 -156.98834,-0.36527 z"
+       fill="url(#windowGlassGrad)"
+       stroke="#0f172a"
+       stroke-width="0.779296"
+       id="path68-2-2"
+       style="display:inline;opacity:1;fill:#28220b"
+       inkscape:label="bags"
+       sodipodi:nodetypes="ccccc" />
   </g>
 </svg>
