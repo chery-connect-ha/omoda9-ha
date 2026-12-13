@@ -82,7 +82,9 @@ class OmodaTemperatureCard extends HTMLElement {
     const state = this._hass.states[entityId];
     const active = state.state === "on";
     const unavailable = ["unavailable", "unknown"].includes(state.state);
-    return `<button class="seat-control ${active ? "active" : ""}" type="button"
+    const heating = icon === "mdi:car-seat-heater";
+    const cooling = icon === "mdi:car-seat-cooler";
+    return `<button class="seat-control ${active ? "active" : ""} ${active && heating ? "heating" : ""} ${active && cooling ? "cooling" : ""}" type="button"
       data-seat="${this._escape(entityId)}" aria-label="${this._escape(label)}"
       title="${this._escape(label)}" ${unavailable ? "disabled" : ""}>
       <ha-icon icon="${icon}"></ha-icon><span>${active ? "Wł." : "Wył."}</span></button>`;
@@ -100,6 +102,7 @@ class OmodaTemperatureCard extends HTMLElement {
     const step = Number.isFinite(Number(attributes.target_temp_step))
       ? Number(attributes.target_temp_step) : 0.5;
     const isOn = climateAvailable && climate.state !== "off";
+    const heatingMode = isOn && ["heat", "heat_cool", "auto"].includes(climate.state);
     const climateStatus = !climate ? "Brak klimatyzacji"
       : (climateAvailable ? (isOn ? "Włączona" : "Wyłączona") : "Niedostępna");
     const presets = [
@@ -119,7 +122,9 @@ class OmodaTemperatureCard extends HTMLElement {
       if (!state) return "";
       const active = state.state === "on";
       const unavailable = ["unavailable", "unknown"].includes(state.state);
-      return `<button class="preset-control ${active ? "active" : ""}" type="button"
+      const heating = preset.entity.includes("heat_");
+      const cooling = preset.entity.includes("cool_");
+      return `<button class="preset-control ${active ? "active" : ""} ${active && heating ? "heating" : ""} ${active && cooling ? "cooling" : ""}" type="button"
         data-switch="${preset.entity}" aria-label="${preset.name}"
         ${unavailable ? "disabled" : ""}>
         <ha-icon icon="${preset.icon}"></ha-icon>
@@ -156,8 +161,10 @@ class OmodaTemperatureCard extends HTMLElement {
         const unavailable = state.state === "unavailable"
           || (unknown && location !== "rear-glass");
         const steering = location === "steering";
+        const heating = ["mdi:steering", "mdi:car-defrost-front", "mdi:car-defrost-rear"].includes(control.icon)
+          || /heating|defrost|defog|heat/i.test(control.entity);
         return `<div class="control-overlay ${location}">
-          <button class="comfort-control ${active ? "active" : ""}" type="button"
+          <button class="comfort-control ${active ? "active" : ""} ${active && heating ? "heating" : ""}" type="button"
             data-switch="${this._escape(control.entity)}" aria-label="${this._escape(control.name || "Komfort")}"
             title="${this._escape(control.name || "Komfort")}" ${unavailable ? "disabled" : ""}>
             <ha-icon icon="${this._escape(control.icon || "mdi:car")}"></ha-icon>
@@ -172,7 +179,7 @@ class OmodaTemperatureCard extends HTMLElement {
       <div class="app">
         <header class="header">
           <div><h1>${this._escape(this.config.title)}</h1></div>
-          <div class="status ${isOn ? "on" : ""}">
+          <div class="status ${isOn ? "on" : ""} ${heatingMode ? "heating" : ""}">
             <span class="dot"></span>${climateStatus}
           </div>
         </header>
@@ -189,7 +196,7 @@ class OmodaTemperatureCard extends HTMLElement {
               <button type="button" class="adjust" data-action="up" aria-label="Zwiększ temperaturę"
                 ${climateAvailable ? "" : "disabled"}>+</button>
             </div>
-            <button type="button" class="power ${isOn ? "power-on" : ""}" data-action="power"
+            <button type="button" class="power ${isOn ? "power-on" : ""} ${heatingMode ? "heating" : ""}" data-action="power"
               ${climateAvailable ? "" : "disabled"}>
               <ha-icon icon="mdi:power"></ha-icon>${isOn ? "Wyłącz klimatyzację" : "Włącz klimatyzację"}
             </button>
@@ -268,6 +275,7 @@ class OmodaTemperatureCard extends HTMLElement {
           background: rgba(255,255,255,.82); border-radius: 99px; padding: 8px 11px; font-size: .75rem; }
         .dot { width: 7px; height: 7px; border-radius: 50%; background: #98aab1; }
         .status.on .dot { background: #44b89a; box-shadow: 0 0 0 3px rgba(68,184,154,.14); }
+        .status.heating .dot { background: #b3261e; box-shadow: 0 0 0 3px rgba(179,38,30,.14); }
         .preset-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px; margin-top: 16px; }
         .preset-control { display: flex; align-items: center; justify-content: center; gap: 7px;
@@ -279,6 +287,10 @@ class OmodaTemperatureCard extends HTMLElement {
         .preset-control small { flex: none; color: var(--secondary-text-color); font-size: .66rem; }
         .preset-control.active { color: #357f90; background: #e2f3f6; border-color: rgba(53,127,144,.2); }
         .preset-control.active ha-icon { color: #357f90; }
+        .preset-control.heating.active { color: #b3261e; background: #fdebe8; border-color: rgba(179,38,30,.24); }
+        .preset-control.heating.active ha-icon { color: #b3261e; }
+        .preset-control.cooling.active { color: #1769aa; background: #e7f3fc; border-color: rgba(23,105,170,.24); }
+        .preset-control.cooling.active ha-icon { color: #1769aa; }
         .preset-control:disabled { opacity: .45; cursor: default; }
         .temperature { margin-top: 20px; padding: 18px; border: 1px solid rgba(151,187,198,.22);
           border-radius: 22px; background: rgba(255,255,255,.84); text-align: center;
@@ -299,6 +311,7 @@ class OmodaTemperatureCard extends HTMLElement {
           background: #edf5f6; cursor: pointer; font-size: .86rem; font-weight: 600; }
         .power ha-icon { --mdc-icon-size: 18px; }
         .power.power-on { color: #fff; background: #4e9cac; }
+        .power.heating { background: #b3261e; }
         .cabin-map { position: relative; width: min(100%, 430px); aspect-ratio: 600 / 680;
           margin: 20px auto 0; overflow: hidden; border: 1px solid rgba(151,187,198,.22);
           border-radius: 20px; background: #e4e8ee; }
@@ -315,6 +328,8 @@ class OmodaTemperatureCard extends HTMLElement {
           box-shadow: 0 2px 7px rgba(48,75,84,.12); cursor: pointer; font-size: .62rem; }
         .seat-control ha-icon { --mdc-icon-size: 16px; }
         .seat-control.active { color: #357f90; background: #e2f3f6; }
+        .seat-control.heating.active { color: #b3261e; background: #fdebe8; border-color: rgba(179,38,30,.24); }
+        .seat-control.cooling.active { color: #1769aa; background: #e7f3fc; border-color: rgba(23,105,170,.24); }
         .seat-control:disabled { opacity: .4; cursor: default; }
         .control-overlay.front-glass { left: 30%; top: 8%; }
         .control-overlay.front-defog { left: 70%; top: 8%; }
@@ -334,6 +349,8 @@ class OmodaTemperatureCard extends HTMLElement {
         .control-overlay.steering .comfort-control small { font-size: .48rem; line-height: 1; }
         .comfort-control.active { color: #357f90; background: #e2f3f6; }
         .comfort-control.active ha-icon { color: #357f90; }
+        .comfort-control.heating.active { color: #b3261e; background: #fdebe8; border-color: rgba(179,38,30,.24); }
+        .comfort-control.heating.active ha-icon { color: #b3261e; }
         .comfort-control:disabled { opacity: .4; cursor: default; }
         .empty { margin-top: 18px; padding: 16px; border-radius: 16px; color: var(--secondary-text-color);
           background: rgba(255,255,255,.8); font-size: .88rem; }
