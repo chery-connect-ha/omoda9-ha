@@ -333,6 +333,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
   _render(hass) {
     const groups = [
       {
+        id: "doors",
         title: this._text(hass, "doors"),
         items: [
           { key: "front_left_door", label: this._text(hass, "front_left") },
@@ -342,6 +343,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         ],
       },
       {
+        id: "windows",
         title: this._text(hass, "windows"),
         items: [
           { key: "front_left_window", label: this._text(hass, "front_left") },
@@ -351,6 +353,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         ],
       },
       {
+        id: "other",
         title: this._text(hass, "other"),
         items: [
           { key: "sunroof", label: this._text(hass, "sunroof") },
@@ -362,16 +365,32 @@ class OmodaVehicleStatusCard extends HTMLElement {
         ],
       },
     ];
+    const isActive = (item) => {
+      const state = this._state(hass, item.key);
+      if (item.key === "lock") return state && state.state === "unlocked";
+      return this._isOpen(state);
+    };
+    const previouslyExpanded = new Set(
+      Array.from(this.content.querySelectorAll(".status-group[open]"))
+        .map((group) => group.dataset.group)
+    );
+    const activeGroups = new Set(
+      groups.filter((group) => group.items.some(isActive)).map((group) => group.id)
+    );
+    const expandedGroups = new Set(previouslyExpanded);
+    activeGroups.forEach((id) => {
+      if (!this._statusGroupsInitialized || !this._activeStatusGroups.has(id)) {
+        expandedGroups.add(id);
+      }
+    });
+    this._activeStatusGroups = activeGroups;
+    this._statusGroupsInitialized = true;
+
     const items = [];
     groups.forEach((group) => group.items.forEach((item) => items.push(item)));
     const known = items.map((item) => this._state(hass, item.key)).filter(Boolean)
       .filter((state) => !["unknown", "unavailable"].includes(state.state));
-    const openCount = items.filter((item) => {
-      const state = this._state(hass, item.key);
-      if (item.key === "lock") return state && state.state === "unlocked";
-      if (item.key === "sunroof_blind") return this._isOpen(state);
-      return this._isOpen(state);
-    }).length;
+    const openCount = items.filter(isActive).length;
     const summary = openCount
       ? `${openCount} ${this._text(hass, "summary_open")}`
       : (known.length ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting"));
@@ -383,10 +402,29 @@ class OmodaVehicleStatusCard extends HTMLElement {
         </header>
         <div class="vehicle">${this._svgMarkup || ""}</div>
         <div class="status-groups">
-          ${groups.map((group) => `<section class="status-group">
-            <h2>${this._escape(group.title)}</h2>
+          ${groups.map((group) => {
+            const activeCount = group.items.filter(isActive).length;
+            const groupKnown = group.items.filter((item) => {
+              const state = this._state(hass, item.key);
+              return state && !["unknown", "unavailable"].includes(state.state);
+            }).length;
+            const groupHealthy = groupKnown === group.items.length;
+            const groupStatus = activeCount
+              ? activeCount
+              : groupHealthy ? "OK" : `${groupKnown}/${group.items.length}`;
+            const groupDescription = activeCount
+              ? `${activeCount} ${this._text(hass, "summary_open")}`
+              : groupHealthy ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting");
+            return `<details class="status-group" data-group="${group.id}" ${expandedGroups.has(group.id) ? "open" : ""}>
+            <summary class="group-heading">
+              <span class="group-title">${this._escape(group.title)}</span>
+              <span class="group-status ${activeCount ? "warning" : groupHealthy ? "okay" : "missing"}"
+                aria-label="${this._escape(groupDescription)}">${groupStatus}</span>
+              <span class="group-chevron" aria-hidden="true"></span>
+            </summary>
             <div class="rows">${group.items.map((item) => this._row(item, hass)).join("")}</div>
-          </section>`).join("")}
+          </details>`;
+          }).join("")}
         </div>
       </div>`;
     this.svg = this.content.querySelector("svg");
@@ -451,11 +489,23 @@ class OmodaVehicleStatusCard extends HTMLElement {
         .vehicle { width: min(100%, 430px); margin: 4px auto 0; }
         .vehicle svg { display: block; width: 100%; height: auto; overflow: visible; }
         .status-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-        .status-group { min-width: 0; padding: 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.16));
+        .status-group { min-width: 0; padding: 0 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.16));
           border-radius: 16px; background: var(--card-background-color); }
-        .status-group h2 { margin: 0 0 7px; color: var(--secondary-text-color); font-size: .72rem;
+        .group-heading { display: flex; align-items: center; gap: 8px; min-height: 40px;
+          cursor: pointer; list-style: none; }
+        .group-heading::-webkit-details-marker { display: none; }
+        .group-title { flex: 1; min-width: 0; color: var(--secondary-text-color); font-size: .72rem;
           font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-        .rows { display: grid; gap: 3px; }
+        .group-status { padding: 3px 7px; border-radius: 99px; color: var(--secondary-text-color);
+          background: var(--secondary-background-color); font-size: .66rem; font-weight: 650; }
+        .group-status.okay { color: #367f70; background: rgba(68,184,154,.12); }
+        .group-status.warning { color: #9a5a16; background: rgba(245,166,35,.17); }
+        .group-status.missing { color: var(--secondary-text-color); }
+        .group-chevron { width: 7px; height: 7px; border-right: 1.5px solid currentColor;
+          border-bottom: 1.5px solid currentColor; transform: rotate(45deg); transition: transform .15s ease;
+          margin: -4px 3px 0 0; color: var(--secondary-text-color); }
+        .status-group[open] .group-chevron { transform: rotate(225deg); margin-top: 4px; }
+        .rows { display: grid; gap: 3px; padding: 0 0 8px; }
         .status-row { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0;
           padding: 5px 2px; border: 0; border-radius: 7px; color: var(--primary-text-color);
           background: transparent; text-align: left; cursor: pointer; font: inherit; }
