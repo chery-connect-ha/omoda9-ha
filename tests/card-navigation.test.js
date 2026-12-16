@@ -122,6 +122,27 @@ test("vehicle status summary shows alarm armed state next to closure status", ()
 
   assert.match(card.content.innerHTML, /Wszystko zamknięte/);
   assert.match(card.content.innerHTML, /Alarm: Uzbrojony/);
+  assert.match(card.content.innerHTML, /data-entity="switch\.chery_connect_alarm"/);
+  assert.match(card.content.innerHTML, /<span class="row-label">Alarm<\/span>/);
+  assert.match(card.content.innerHTML, /<span class="row-state">Uzbrojony<\/span>/);
+});
+
+test("vehicle status marks a disarmed alarm as warning", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({ language: "pl" });
+  card.content = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._updateSvg = () => {};
+
+  card._render({
+    states: {
+      "switch.chery_connect_alarm": { state: "off" },
+    },
+  });
+
+  assert.match(card.content.innerHTML, /alarm-summary warning/);
+  assert.match(card.content.innerHTML, /status-row active[^"]*"[^>]*data-entity="switch\.chery_connect_alarm"/);
+  assert.match(card.content.innerHTML, /<span class="row-state">Rozbrojony<\/span>/);
 });
 
 test("vehicle status summary hides unknown alarm state", () => {
