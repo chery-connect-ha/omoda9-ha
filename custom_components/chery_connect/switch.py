@@ -634,7 +634,8 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     Quando si accende, costruisce il piano dalle preferenze (entità time "orario di
     inizio" + number "durata", tutti i giorni) e invia mainSwitch=1 + piano attivo;
-    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`.
+    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`
+    o dall'ultimo aggiornamento manuale del piano via cloud.
 
     `startTime` è in minuti del clock API. L'entità `time` resta nell'ora locale di HA;
     l'integrazione converte il valore in uscita e riconverte l'orario riportato dall'auto.
@@ -669,6 +670,9 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
             self._restored = last.state == "on"
 
     def _live_on(self) -> bool | None:
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            return field_on(queried.get("mainSwitch"))
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -682,6 +686,10 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     @property
     def is_on(self) -> bool | None:
+        if isinstance(self.coordinator.data.get("charge_schedule"), dict):
+            queried = self._live_on()
+            if queried is not None:
+                return queried
         if self._opt_value is not None:
             return self._opt_value
         if self._commanded is not None:
@@ -718,11 +726,16 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         """
         anchor = self.coordinator.data.get("last_seen")
         await self._run_command(key, target, {"mainSwitch": switch_status, "chargeAppointPlans": [self._plan(switch_status)]})
+        self.coordinator.invalidate_charge_schedule_query()
         self._commanded = target
         self._commanded_anchor = anchor
 
     def _piano_auto(self) -> dict | None:
         """Il piano come lo riporta l'AUTO, non come l'abbiamo scelto noi."""
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            plans = queried.get("chargeAppointPlans")
+            return plans[0] if plans and isinstance(plans[0], dict) else None
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -741,10 +754,8 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         dall'app ufficiale, Home Assistant non l'avrebbe mai saputo.
 
         ⚠️ Il canale 5A02 è un diario delle VARIAZIONI: questi attributi compaiono quando il
-        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il piano completo su richiesta
-        richiederebbe una chiamata nuova (`/asd/chargeAppointManage/chargeAppointQuery`), che
-        oggi non facciamo di proposito: sarebbe traffico verso il cloud del costruttore, e va
-        deciso, non aggiunto di nascosto."""
+        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il pulsante di aggiornamento
+        esegue un singolo read-only query e mette qui il piano ricevuto dal cloud."""
         piano = self._piano_auto()
         if piano is None:
             return None

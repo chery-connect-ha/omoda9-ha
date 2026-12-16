@@ -18,6 +18,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 
 ### 🇮🇹 Italiano
 
+- **È disponibile un pulsante per leggere il programma di ricarica dall'app ufficiale.** Ogni pressione esegue un solo aggiornamento esplicito, senza polling e senza inviare il comando di risveglio all'auto; lo stato e gli attributi dello switch di ricarica programmata si aggiornano con la risposta.
+
 - **Porte, finestrini, serratura e motore tornano a mostrare lo stato reale ad auto parcheggiata.** Questi stati arrivano via MQTT solo quando l'auto pubblica; da ferma restavano `unknown`. Ora la lettura realtime (che li trasporta con la stessa codifica) li riversa nei campi letti dalle entità, e la lettura iniziale parte sempre dopo l'avvio anche con l'aggiornamento automatico spento (sola lettura, nessun comando). Non risolve un MQTT che resta muto (vedi #54), ma gli stati tornano visibili. *Relates to #54.*
 
 - **"A casa" resta disponibile con l'aggiornamento automatico spento.** Il sensore diventava non disponibile ogni volta che l'aggiornamento automatico era spento, anche con una posizione appena letta, mentre il tracker mostrava la stessa posizione. Ora la disponibilità dipende dall'età della posizione: il sensore risponde finché la posizione ha meno di 24 ore. I contatori di energia della ricarica non cambiano: hanno ancora bisogno dell'aggiornamento automatico. *Fixes #94.*
@@ -27,6 +29,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 - **La ricarica programmata accesa da qui non torna più su Off dopo 15 minuti.** Su alcune auto il piano attivato da Home Assistant non torna in telemetria; scaduta l'attesa, l'interruttore ricadeva sul piano di prima del comando e mostrava Off con la ricarica programmata attiva sull'auto e nell'app. Ora l'interruttore tiene l'ultimo valore consegnato all'auto finché l'auto non comunica un piano nuovo. Un piano attivato dall'app ufficiale resta invisibile, perché l'auto non lo invia. *Fixes #49.*
 
 ### 🇬🇧 English
+
+- **A button reads the charging schedule from the official app.** Each press makes one explicit refresh, with no polling and no vehicle wake-up command; the scheduled-charging switch state and attributes update from the response.
 
 - **Doors, windows, lock and engine show their real state again on a parked car.** These states arrive via MQTT only while the car publishes; when parked they stayed `unknown`. The realtime read (which carries them with the same encoding) now merges them into the fields the entities read, and the startup read always runs after boot even with automatic update off (read-only, no command). It does not fix an MQTT channel that stays silent (see #54), but the states become visible again. *Relates to #54.*
 

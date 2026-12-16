@@ -312,6 +312,9 @@
       "refresh_full_status": {
         "name": "Odśwież pełny stan"
       },
+      "refresh_charge_schedule": {
+        "name": "Odczytaj harmonogram ładowania"
+      },
       "alarm_off": {
         "name": "Wyłącz alarm"
       },

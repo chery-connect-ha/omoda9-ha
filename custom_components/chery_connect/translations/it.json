@@ -312,6 +312,9 @@
       "refresh_full_status": {
         "name": "Aggiorna stato completo"
       },
+      "refresh_charge_schedule": {
+        "name": "Aggiorna piano di ricarica"
+      },
       "alarm_off": {
         "name": "Antifurto spento"
       },

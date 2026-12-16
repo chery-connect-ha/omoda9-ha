@@ -163,6 +163,48 @@ def test_attributi_dal_piano_dellauto(switch_ricarica):
     assert attrs["giorni_sull_auto"] == [1, 2, 3, 4, 5, 6, 7]
 
 
+def test_query_api_aggiorna_stato_e_piano_della_ricarica(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    switch_ricarica._opt_value = None
+    switch_ricarica._commanded = None
+    switch_ricarica._restored = False
+    switch_ricarica.coordinator.data = {
+        "fields": {"chargeAppointPlans": [
+            {"startTime": 600, "timeConsuming": 360, "switchStatus": 0}
+        ]},
+        "charge_schedule": {
+            "mainSwitch": 1,
+            "chargeAppointPlans": [{
+                "cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": 1260,
+                "switchStatus": 1, "timeConsuming": 480,
+            }],
+        },
+    }
+
+    assert switch_ricarica.is_on is True
+    attrs = switch_ricarica.extra_state_attributes
+    assert attrs["orario_sull_auto"] == "22:00"
+    assert attrs["durata_ore_sull_auto"] == 8.0
+    assert attrs["giorni_sull_auto"] == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_query_api_off_ha_precedenza_su_piano_mqtt_attivo(switch_ricarica):
+    switch_ricarica._opt_value = True
+    switch_ricarica._commanded = True
+    switch_ricarica._restored = True
+    switch_ricarica.coordinator.data = {
+        "fields": {"chargeAppointPlans": [
+            {"startTime": 600, "timeConsuming": 360, "switchStatus": 1}
+        ]},
+        "charge_schedule": {"mainSwitch": 0, "chargeAppointPlans": []},
+    }
+
+    assert switch_ricarica.is_on is False
+    assert switch_ricarica.extra_state_attributes is None
+
+
 def test_piano_ricarica_mostra_ora_locale(switch_ricarica, monkeypatch):
     from custom_components.chery_connect import time_conversion
 

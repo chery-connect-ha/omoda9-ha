@@ -36,7 +36,7 @@ from custom_components.chery_connect.const import (
 ATTESO = {
     "binary_sensor": 27,
     "sensor": 42,
-    "button": 15,
+    "button": 16,
     "switch": 18,
     "cover": 3,
     "number": 2,
@@ -75,7 +75,9 @@ ATTESO = {
 # 111 -> 112 on 2026-11-21: `sensor.chery_connect_electric_mileage` (field `electricRange`, #64),
 # the distance driven on electricity, cumulative. A deliberate extra diagnostic sensor, created
 # only when the car is not a confirmed battery-electric one, like `hybrid_mileage` next to it.
-TOTALE_ATTESO = 112
+# 112 -> 113 on 2026-12-16: a manual-only button to read the scheduled charging plan from the
+# cloud API; no periodic requests and no vehicle wake-up command.
+TOTALE_ATTESO = 113
 
 
 def test_totale_dichiarato_coerente():

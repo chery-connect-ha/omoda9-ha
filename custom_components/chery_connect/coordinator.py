@@ -350,6 +350,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # (→ nessun reload). Vedi `_async_options_updated` in __init__.py.
         self.applied_options = dict(opt)
         self._poll_busy = False       # evita sovrapposizioni tra cicli
+        self._charge_schedule_refresh_lock = asyncio.Lock()
         # follow-up "alta tensione accesa": quando l'HV è on (marcia/ricarica) la telemetria
         # realtime è VERA → rileggiamo a raffica per catturare odometro/SOC che salgono, poi
         # smettiamo da soli quando si rispegne. Zero comandi all'auto (vedi HV_ON_POLL_* in const).
@@ -398,7 +399,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                      # dice quanto è fresco il dato batteria/odometro mostrato. Vedi
                      # `_on_probe_data` per il perché non si usi il timestamp del cloud.
                      "car_data_ts": None,
-                     "realtime": None}
+                     "realtime": None, "charge_schedule": None}
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
         self._impronta_dati: str | None = None
@@ -909,6 +910,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
         patch.update({"fields": fields_copy, "fields_at": fields_at_copy,
                       "msg_fields": msg_fields, "awake": True})
+        if "chargeAppointPlans" in msg_fields:
+            patch["charge_schedule"] = None
         if is_confirmation:
             patch["cmd_status"] = self._esito_con_note(self._format_cmd_result(data))
             # [H2] il contatore è l'ancora della pausa di coda → si tocca sotto lock, perché
@@ -1543,6 +1546,26 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         if self._timers.closing:
             return
         self._arm_hv_followup()
+
+    async def async_refresh_charge_schedule(self) -> None:
+        """One explicit, read-only schedule query; it never wakes or commands the car."""
+        if self._charge_schedule_refresh_lock.locked():
+            return
+        async with self._charge_schedule_refresh_lock:
+            from .core.charge_schedule import query
+
+            try:
+                schedule = await self.hass.async_add_executor_job(query, self.ctx)
+            except Exception as err:
+                _LOGGER.warning("Scheduled charging refresh failed: %s", type(err).__name__)
+                raise HomeAssistantError(
+                    "Could not read the scheduled charging plan; check the integration log."
+                ) from err
+            self._update({"charge_schedule": schedule})
+
+    def invalidate_charge_schedule_query(self) -> None:
+        """Drop a cloud snapshot after a newer app/vehicle schedule change."""
+        self._update({"charge_schedule": None})
 
     def _probe(self, force: bool = False) -> None:
         from .core import probe as PROBE
