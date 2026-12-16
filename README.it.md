@@ -126,6 +126,8 @@ L'integrazione include una card personalizzata e la **carica da sola** — dopo 
 compare in **Aggiungi card → Personalizzate → "Chery Card"** (nessuna risorsa da aggiungere a
 mano). È un riepilogo curato: nome del veicolo, batteria %, stato di ricarica, autonomia stimata
 e avvisi (gomme, batteria scarica, offline) mostrati **solo quando c'è qualcosa che non va**.
+Tutte le card OMODA incluse seguono la lingua del frontend di Home Assistant e supportano
+inglese, olandese, italiano e polacco.
 
 La configurazione minima funziona già:
 
@@ -194,6 +196,7 @@ Opzioni (tutte facoltative):
 | `image` | URL dell'immagine di intestazione (ha la precedenza su quella nelle opzioni dell'integrazione) |
 | `show_all: true` | Elenca anche tutte le altre entità, raggruppate |
 | `entities: [...]` | Aggiunge righe tue (id delle entità) |
+| `language` | Sovrascrittura facoltativa: `en`, `nl`, `it` o `pl` (default: lingua di Home Assistant, con fallback in inglese) |
 
 **Una card mostra "Errore di configurazione" nell'app (ma funziona su desktop)?** L'integrazione
 carica le card da sola, ma l'app companion non sempre la recepisce. **Aggiungi la risorsa a mano
@@ -202,7 +205,10 @@ usa `/chery_connect_card/chery-card.js` per Chery Card oppure
 `/chery_connect_card/omoda-temperature-card.js` per OMODA Temperatura oppure
 `/chery_connect_card/omoda-tyre-card.js` per OMODA Monitoraggio pneumatici oppure
 `/chery_connect_card/omoda-vehicle-status-card.js` per OMODA Stato veicolo, e scegli **Modulo
-JavaScript**. Poi chiudi e riapri del tutto l'app (se resta lo stato vecchio, prima
+JavaScript**. Aggiungi prima `/chery_connect_card/card-translations.js` come modulo JavaScript;
+poi aggiungi il modulo della card utilizzata. Lo script condiviso contiene tutte le traduzioni
+delle card incluse.
+Poi chiudi e riapri del tutto l'app (se resta lo stato vecchio, prima
 **Configurazione app → Debug → Reimposta cache del frontend**). La risorsa si aggiunge una volta
 sola; vale per tutte le dashboard.
 

@@ -28,6 +28,7 @@ _LOGGER = logging.getLogger(__name__)
 # un'altra integrazione della piattaforma (es. `omoda_jaecoo`) installata sulla stessa macchina.
 # L'elemento invece è `chery-card` (marchio), distinto da `omoda-card`.
 _CARD_PATH = f"/{DOMAIN}_card"
+_TRANSLATIONS_CARD_URL = f"{_CARD_PATH}/card-translations.js"
 _CARD_URL = f"{_CARD_PATH}/chery-card.js"
 _TEMPERATURE_CARD_URL = f"{_CARD_PATH}/omoda-temperature-card.js"
 _TYRE_CARD_URL = f"{_CARD_PATH}/omoda-tyre-card.js"
@@ -71,6 +72,12 @@ async def _async_register_card(hass: HomeAssistant) -> None:
             _LOGGER.warning("Unable to fingerprint the Chery card: %s", err)
             card_fingerprint = ""
         try:
+            translations_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "card-translations.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the card translations: %s", err)
+            translations_fingerprint = ""
+        try:
             fingerprint = await hass.async_add_executor_job(
                 _card_fingerprint, os.path.join(lovelace_dir, "omoda-temperature-card.js"))
         except OSError as err:
@@ -88,6 +95,14 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         except OSError as err:
             _LOGGER.warning("Unable to fingerprint the OMODA vehicle status card: %s", err)
             vehicle_status_fingerprint = ""
+        translations_url = _TRANSLATIONS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if translations_fingerprint:
+            query.append(f"sha={translations_fingerprint}")
+        if query:
+            translations_url += "?" + "&".join(query)
         card_url = _CARD_URL
         query = []
         if version:
@@ -121,6 +136,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         if query:
             vehicle_status_url += "?" + "&".join(query)
         versioned_urls = (
+            translations_url,
             card_url,
             temperature_url,
             tyre_url,
