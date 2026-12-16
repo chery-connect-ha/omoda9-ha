@@ -394,7 +394,7 @@
         "name": "Zasięg na paliwie"
       },
       "petrol_range_miles": {
-        "name": "Zasięg na benzynie (mile)"
+        "name": "Zasięg na benzynie"
       },
       "electric_range": {
         "name": "Zasięg elektryczny"
