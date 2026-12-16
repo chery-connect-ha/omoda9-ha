@@ -101,6 +101,46 @@ test("bundled cards translate built-in labels for supported languages", () => {
   assert.equal(chery._text({}, "range"), "Range");
 });
 
+test("vehicle status groups collapse by default and expand for new alerts", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({});
+  const content = {
+    innerHTML: "",
+    querySelector: () => null,
+    querySelectorAll() {
+      return Array.from(
+        this.innerHTML.matchAll(/<details class="status-group" data-group="([^"]+)" open>/g),
+        (match) => ({ dataset: { group: match[1] } })
+      );
+    },
+  };
+  card.content = content;
+  card._updateSvg = () => {};
+  const hass = { states: {} };
+
+  card._render(hass);
+  assert.match(content.innerHTML, /<details class="status-group" data-group="doors">/);
+  assert.match(content.innerHTML, /<details class="status-group" data-group="windows">/);
+
+  hass.states["binary_sensor.chery_connect_front_left_door"] = { state: "on" };
+  card._render(hass);
+  assert.match(content.innerHTML, /<details class="status-group" data-group="doors" open>/);
+
+  content.innerHTML = content.innerHTML.replace(
+    'data-group="doors" open>',
+    'data-group="doors">'
+  );
+  card._render(hass);
+  assert.match(content.innerHTML, /<details class="status-group" data-group="doors">/);
+
+  hass.states["binary_sensor.chery_connect_front_left_door"] = { state: "off" };
+  card._render(hass);
+  hass.states["binary_sensor.chery_connect_front_left_door"] = { state: "on" };
+  card._render(hass);
+  assert.match(content.innerHTML, /<details class="status-group" data-group="doors" open>/);
+});
+
 test("temperature card renders localized seat labels without a position-before-definition error", () => {
   const context = loadCard("omoda-temperature-card.js");
   const card = vm.runInContext("new OmodaTemperatureCard()", context);
