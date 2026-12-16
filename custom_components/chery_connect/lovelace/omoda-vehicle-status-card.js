@@ -220,6 +220,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         sunroof_blind: "binary_sensor.chery_connect_sunroof_blind",
         tailgate_moving: "binary_sensor.chery_connect_tailgate_moving",
         lock: "lock.chery_connect_lock",
+        alarm: "switch.chery_connect_alarm",
       },
     }, config || {});
     this.config.entities = Object.assign({
@@ -237,6 +238,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
       sunroof_blind: "binary_sensor.chery_connect_sunroof_blind",
       tailgate_moving: "binary_sensor.chery_connect_tailgate_moving",
       lock: "lock.chery_connect_lock",
+      alarm: "switch.chery_connect_alarm",
     }, this.config.entities || {});
     if (!this._svgPrefix) {
       OmodaVehicleStatusCard._nextId = (OmodaVehicleStatusCard._nextId || 0) + 1;
@@ -291,6 +293,11 @@ class OmodaVehicleStatusCard extends HTMLElement {
 
   _label(hass, key, state) {
     if (!state || ["unknown", "unavailable"].includes(state.state)) return this._text(hass, "missing");
+    if (key === "alarm") {
+      if (state.state === "on") return this._text(hass, "alarm_armed");
+      if (state.state === "off") return this._text(hass, "alarm_disarmed");
+      return state.state;
+    }
     if (key === "lock") {
       if (state.state === "locked") return this._text(hass, "locked");
       if (state.state === "unlocked") return this._text(hass, "unlocked");
@@ -404,11 +411,21 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const summary = openCount
       ? `${openCount} ${this._text(hass, "summary_open")}`
       : (known.length ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting"));
+    const alarmState = this._state(hass, "alarm");
+    const alarmKnown = alarmState && !["unknown", "unavailable"].includes(alarmState.state);
+    const alarmArmed = alarmState && alarmState.state === "on";
+    const alarmText = alarmKnown
+      ? `${this._text(hass, "alarm")}: ${this._label(hass, "alarm", alarmState)}`
+      : "";
+    const alarmClass = !alarmKnown ? "missing" : alarmArmed ? "warning" : "";
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
           <div><h1>${this._escape(this.config.title || this._text(hass, "title"))}</h1><p>${this._escape(this._text(hass, "subtitle"))}</p></div>
-          <div class="summary ${openCount ? "warning" : ""}">${this._escape(summary)}</div>
+          <div class="summaries">
+            <div class="summary ${openCount ? "warning" : ""}">${this._escape(summary)}</div>
+            ${alarmText ? `<div class="summary alarm-summary ${alarmClass}">${this._escape(alarmText)}</div>` : ""}
+          </div>
         </header>
         <div class="vehicle">${this._svgMarkup || ""}</div>
         <div class="status-groups">
@@ -493,9 +510,11 @@ class OmodaVehicleStatusCard extends HTMLElement {
         .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
         h1 { margin: 0; font-size: 1.28rem; font-weight: 650; }
         .header p { margin: 4px 0 0; color: var(--secondary-text-color); font-size: .78rem; }
+        .summaries { display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 6px; }
         .summary { flex: none; padding: 7px 10px; border-radius: 99px; color: #367f70;
           background: rgba(68,184,154,.12); font-size: .72rem; font-weight: 600; }
         .summary.warning { color: #9a5a16; background: rgba(245,166,35,.17); }
+        .summary.missing { color: var(--secondary-text-color); background: var(--secondary-background-color); }
         .vehicle { width: min(100%, 430px); margin: 4px auto 0; }
         .vehicle svg { display: block; width: 100%; height: auto; overflow: visible; }
         .status-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -531,7 +550,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         @media (max-width: 420px) {
           .app { padding: 14px; }
           .header { flex-direction: column; gap: 8px; }
-          .summary { align-self: flex-start; }
+          .summaries { align-self: flex-start; align-items: flex-start; }
           .status-groups { grid-template-columns: 1fr; }
           .status-group { padding: 8px 10px; }
         }

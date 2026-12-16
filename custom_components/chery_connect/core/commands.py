@@ -817,8 +817,10 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         endpoint, saltati, nota = c.get("endpoint"), [], None
         avviso = None
         if c.get("path"):
+            # Non anticipare l'avviso: alcuni profili incompleti possono comunque accettare il
+            # comando con A00079. L'avviso si aggiunge solo a un rifiuto reale come A00084.
             if permessi.categoria_chiusa(c.get("categoria"), ctx.permessi or {}):
-                avvisa(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
+                avviso = permessi.MSG_CATEGORIA_NEGATA
         elif endpoint:
             endpoint, body, saltati, nota = permessi.adatta(endpoint, body, ctx.permessi or {})
             if nota:
@@ -916,6 +918,8 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         break
 
     meaning = CODE_MEANING.get(code, raw[:120])
+    if c.get("path") and code == "A00084" and avviso:
+        avvisa(f"{c['name']}: {avviso}")
     if (code == "A00084" and cmd_key == "ricarica_start"
             and avviso != permessi.MSG_CATEGORIA_NEGATA):
         meaning += f" · {permessi.MSG_CATEGORIA_NEGATA}"

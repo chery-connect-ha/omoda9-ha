@@ -650,6 +650,20 @@ def test_antifurto_nessun_avviso_dove_consentito(core, cloud, ctx):
     assert not any("non autorizza affatto" in m for m in detti), detti
 
 
+def test_antifurto_non_avvisa_per_permessi_negati_se_il_backend_accetta(core, cloud, ctx):
+    """Il profilo permessi può essere incompleto: il rifiuto reale, non la premessa,
+    decide se mostrare la spiegazione «funzione non autorizzata»."""
+    commands = core["commands"]
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti({**OMODA9, 401: 0}))
+    cloud.on("/act/theftAlarm/setSwitch", code="A00079")
+    detti = []
+
+    commands.send(ctx, "antifurto_off", emit=detti.append)
+
+    assert not any("non autorizza affatto" in m for m in detti), detti
+    assert any("A00079" in m for m in detti), detti
+
+
 def test_ciclo_settimanale_negato_viene_annunciato(core):
     """Su un veicolo che consente solo il ciclo su giorni scelti (2131) e nega la settimana
     (2132), il nostro `cycleData` fisso a [1..7] verrà rifiutato: va detto PRIMA."""
