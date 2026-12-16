@@ -133,13 +133,15 @@ Minimal config just works:
 type: custom:chery-card
 ```
 
-For an OMODA app-inspired temperature screen, add **OMODA Temperatura**:
+For an OMODA app-inspired climate screen, add **OMODA Klimat**:
 
 ```yaml
 type: custom:omoda-temperature-card
 ```
 
-It controls the integration climate entity, available seat heating/ventilation switches,
+It shows the integration climate entity's target temperature; tap the temperature reading to open
+Home Assistant's climate controls, or use the compact button to switch the climate on/off. It also
+controls available seat heating/ventilation switches,
 windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
 climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
 and switch entities. Seat, steering-wheel, and window controls are overlaid on their positions
@@ -200,7 +202,7 @@ Options (all optional):
 auto-loads the cards, but the companion app doesn't always pick that up. **Add the resource
 manually once**: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add resource**, use
 `/chery_connect_card/chery-card.js` for Chery Card or
-`/chery_connect_card/omoda-temperature-card.js` for OMODA Temperatura or
+`/chery_connect_card/omoda-temperature-card.js` for OMODA Klimat or
 `/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring or
 `/chery_connect_card/omoda-vehicle-status-card.js` for OMODA Vehicle Status, and choose
 **JavaScript module**. Add `/chery_connect_card/card-translations.js` **first**, followed by
