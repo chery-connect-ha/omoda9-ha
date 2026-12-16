@@ -403,6 +403,9 @@
       "scheduled_departure": {
         "name": "Geplande vertrek"
       },
+      "scheduled_departure_days": {
+        "name": "Dagen geplande vertrek"
+      },
       "fast_charging_port": {
         "name": "Snel laadpunt"
       },

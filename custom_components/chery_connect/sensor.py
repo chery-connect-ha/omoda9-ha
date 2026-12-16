@@ -481,6 +481,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     # Piano di partenza programmata: dato che l'auto ci manda già a ogni sonda e che finora
     # buttavamo via. Sola lettura — il comando `appointmentTravel` non è implementato.
     ents.append(Omoda9DeparturePlan(coord))
+    ents.append(Omoda9DepartureDays(coord))
     # Contatori energia di ricarica casa/fuori (solo BEV: `chargingPower` esiste solo li').
     # Due entita' e non una con attributo: nella dashboard Energia una sorgente e' un'entita'.
     ents.append(Omoda9ChargedEnergy(coord, home=True))
@@ -907,6 +908,29 @@ def _orario(minuti) -> str | None:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _piano_partenza(coordinator) -> dict | None:
+    rt = coordinator.data.get("realtime") or {}
+    piani = rt.get("appointmentTravelSetVOS")
+    if isinstance(piani, list) and piani and isinstance(piani[0], dict):
+        return piani[0]
+    return None
+
+
+def _giorni_partenza(piano: dict) -> list:
+    giorni = piano.get("travelDate")
+    if not isinstance(giorni, list):
+        return []
+    locale = _minuti_locali(piano.get("travelTime"))
+    giorno_shift = locale[1] if locale is not None else 0
+    return shift_weekdays(giorni, giorno_shift)
+
+
+def _giorni_partenza_testo(giorni: list, language: str | None) -> str:
+    return ", ".join(
+        translate_status(GIORNI.get(g, str(g)), language) for g in giorni
+    )
+
+
 class Omoda9DeparturePlan(_Omoda9RestoreSensor):
     """Piano di partenza programmata, letto dall'auto (`appointmentTravelSetVOS`).
 
@@ -934,11 +958,7 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
         super().__init__(coord, "Omoda9 Partenza programmata", "rt_partenza_programmata")
 
     def _piano(self) -> dict | None:
-        rt = self.coordinator.data.get("realtime") or {}
-        piani = rt.get("appointmentTravelSetVOS")
-        if isinstance(piani, list) and piani and isinstance(piani[0], dict):
-            return piani[0]
-        return None
+        return _piano_partenza(self.coordinator)
 
     def _live_value(self):
         piano = self._piano()
@@ -956,23 +976,42 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
         piano = self._piano()
         if piano is None:
             return None
-        giorni = piano.get("travelDate")
-        giorni = giorni if isinstance(giorni, list) else []
         attrs: dict = {"attiva": str(piano.get("switcher", "0")).strip() not in ("", "0", "None", "False")}
         locale = _minuti_locali(piano.get("travelTime"))
         if locale is not None:
             minuti = locale[0]
             attrs["orario"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
-            giorno_shift = locale[1]
-        else:
-            giorno_shift = 0
+        giorni = _giorni_partenza(piano)
         if giorni:
-            giorni = shift_weekdays(giorni, giorno_shift)
             attrs["giorni"] = giorni
-            attrs["giorni_testo"] = ", ".join(
-                translate_status(
-                    GIORNI.get(g, str(g)), self.coordinator.hass.config.language
-                )
-                for g in giorni
-            )
+            attrs["giorni_testo"] = _giorni_partenza_testo(
+                giorni, self.coordinator.hass.config.language)
         return attrs
+
+
+class Omoda9DepartureDays(_Omoda9RestoreSensor):
+    """Readable weekdays for the scheduled departure, without changing its time sensor."""
+
+    _attr_icon = "mdi:calendar-week"
+
+    def __init__(self, coord) -> None:
+        super().__init__(coord, "Omoda9 Giorni partenza programmata",
+                         "rt_partenza_programmata_giorni")
+
+    def _live_value(self):
+        piano = _piano_partenza(self.coordinator)
+        if piano is None:
+            return None
+        giorni = _giorni_partenza(piano)
+        if not giorni:
+            return None
+        return _giorni_partenza_testo(
+            giorni, self.coordinator.hass.config.language)
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        piano = _piano_partenza(self.coordinator)
+        if piano is None:
+            return None
+        return {"attiva": str(piano.get("switcher", "0")).strip()
+                not in ("", "0", "None", "False")}

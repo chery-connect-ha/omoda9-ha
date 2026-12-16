@@ -447,6 +447,9 @@
       "scheduled_departure": {
         "name": "Zaplanowany wyjazd"
       },
+      "scheduled_departure_days": {
+        "name": "Dni zaplanowanego wyjazdu"
+      },
       "fast_charging_port": {
         "name": "Gniazdo szybkiego ładowania"
       },

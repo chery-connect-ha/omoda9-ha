@@ -447,6 +447,9 @@
       "scheduled_departure": {
         "name": "Scheduled departure"
       },
+      "scheduled_departure_days": {
+        "name": "Scheduled departure days"
+      },
       "fast_charging_port": {
         "name": "Fast charging port"
       },
