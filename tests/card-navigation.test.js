@@ -92,6 +92,8 @@ test("bundled cards translate built-in labels for supported languages", () => {
   assert.equal(status._text({ language: "nl" }, "doors"), "Deuren");
   assert.equal(status._text({ language: "it" }, "windows"), "Finestrini");
   assert.equal(status._text({ language: "pl" }, "locked"), "Zamknięty");
+  assert.equal(status._text({ language: "pl" }, "alarm_armed"), "Uzbrojony");
+  assert.equal(status._text({ language: "pl" }, "alarm_disarmed"), "Rozbrojony");
 
   const cheryContext = loadCard("chery-card.js");
   const chery = vm.runInContext("new CheryCard()", cheryContext);
@@ -99,6 +101,44 @@ test("bundled cards translate built-in labels for supported languages", () => {
   assert.equal(chery._text({ language: "it" }, "battery_low"), "Batteria scarica");
   assert.equal(chery._text({ language: "pl" }, "charging"), "Ładowanie");
   assert.equal(chery._text({}, "range"), "Range");
+});
+
+test("vehicle status summary shows alarm armed state next to closure status", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({ language: "pl" });
+  card.content = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._updateSvg = () => {};
+
+  card._render({
+    states: {
+      "switch.chery_connect_alarm": { state: "on" },
+      "binary_sensor.chery_connect_front_left_door": { state: "off" },
+      "binary_sensor.chery_connect_front_right_door": { state: "off" },
+      "binary_sensor.chery_connect_rear_left_door": { state: "off" },
+      "binary_sensor.chery_connect_rear_right_door": { state: "off" },
+    },
+  });
+
+  assert.match(card.content.innerHTML, /Wszystko zamknięte/);
+  assert.match(card.content.innerHTML, /Alarm: Uzbrojony/);
+});
+
+test("vehicle status summary hides unknown alarm state", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({ language: "pl" });
+  card.content = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._updateSvg = () => {};
+
+  card._render({
+    states: {
+      "switch.chery_connect_alarm": { state: "unknown" },
+    },
+  });
+
+  assert.doesNotMatch(card.content.innerHTML, /alarm-summary/);
+  assert.doesNotMatch(card.content.innerHTML, /Alarm:/);
 });
 
 test("vehicle status groups collapse by default and expand for new alerts", () => {
