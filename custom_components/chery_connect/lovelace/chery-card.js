@@ -102,11 +102,6 @@ class CheryCard extends HTMLElement {
     for (const { id } of items) { const d = reg[id] && reg[id].device_id; if (d) return d; }
     return null;
   }
-  _navigate(path) {
-    history.pushState(null, "", path);
-    this.dispatchEvent(new Event("location-changed", { bubbles: true, composed: true }));
-  }
-
   set hass(hass) {
     this._hass = hass;
     if (!this.content) {
@@ -131,8 +126,11 @@ class CheryCard extends HTMLElement {
         .sub ha-icon { --mdc-icon-size: 16px; }
         .batt { display: flex; align-items: center; gap: 7px; padding: 7px 12px; cursor: pointer;
           background: rgba(0,0,0,.32); border-radius: 999px;
-          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+          position: absolute; right: 16px; bottom: 16px; z-index: 2; }
         .batt ha-icon { --mdc-icon-size: 22px; }
+        .hero-link { position: absolute; inset: 0; z-index: 1; display: flex;
+          align-items: flex-end; color: #fff; text-decoration: none; }
         .batt b { font-size: 1.15rem; font-weight: 700; }
         .metrics { display: flex; }
         .metric { flex: 1; padding: 13px 14px; cursor: pointer; text-align: center;
@@ -161,11 +159,7 @@ class CheryCard extends HTMLElement {
         // battery badge (data-e) opens more-info; the rest of the hero navigates to the
         // device page. Check data-e first since the badge sits inside the hero.
         const el = e.target.closest("[data-e]");
-        if (el) { this._moreInfo(el.getAttribute("data-e")); return; }
-        const dev = e.target.closest("[data-device]");
-        if (dev && dev.getAttribute("data-device")) {
-          this._navigate(`/config/devices/device/${dev.getAttribute("data-device")}`);
-        }
+        if (el) this._moreInfo(el.getAttribute("data-e"));
       });
     }
     // A render exception must never bubble up as a bare "Configuration error" card —
@@ -216,17 +210,19 @@ class CheryCard extends HTMLElement {
            <ha-icon icon="${this._batteryIcon(batV, isCharging)}" style="color:${this._batteryColor(batV)}"></ha-icon>
            <b>${isNaN(batV) ? this._h(bat.s.state) : Math.round(batV)}%</b></div>`
       : "";
-    // Clicking the photo/hero opens the device page (not a control), so it can't actuate.
     const deviceId = this._deviceId(hass, items);
     const safeImg = this._imgUrl(img);
+    const heroContent = `
+      <div class="scrim"></div>
+      <div class="hero-content">
+        <div><div class="name">${this._h(title)}</div>${sub}</div>
+      </div>`;
     const hero = `
-      <div class="hero ${safeImg ? "photo" : ""}" style="${safeImg ? `background-image:url('${safeImg}')` : ""}"
-           ${deviceId ? `data-device="${this._h(deviceId)}"` : ""}>
-        <div class="scrim"></div>
-        <div class="hero-content">
-          <div><div class="name">${this._h(title)}</div>${sub}</div>
-          ${battBadge}
-        </div>
+      <div class="hero ${safeImg ? "photo" : ""}" style="${safeImg ? `background-image:url('${safeImg}')` : ""}">
+        ${deviceId
+          ? `<a class="hero-link" href="/config/devices/device/${this._h(deviceId)}">${heroContent}</a>`
+          : heroContent}
+        ${battBadge}
       </div>`;
 
     // ---- metrics strip (range · charging · odometer) ----

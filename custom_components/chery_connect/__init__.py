@@ -58,12 +58,18 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         from homeassistant.components.frontend import add_extra_js_url
         from homeassistant.loader import async_get_integration
 
-        # The integration version invalidates the main card cache; the other cards also need
-        # content fingerprints because their sources can change without a version bump.
+        # Fingerprint each script so its URL changes whenever its contents change,
+        # including changes made without an integration version bump.
         try:
             version = (await async_get_integration(hass, DOMAIN)).version
         except Exception:  # noqa: BLE001
             version = ""
+        try:
+            card_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "chery-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the Chery card: %s", err)
+            card_fingerprint = ""
         try:
             fingerprint = await hass.async_add_executor_job(
                 _card_fingerprint, os.path.join(lovelace_dir, "omoda-temperature-card.js"))
@@ -82,6 +88,14 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         except OSError as err:
             _LOGGER.warning("Unable to fingerprint the OMODA vehicle status card: %s", err)
             vehicle_status_fingerprint = ""
+        card_url = _CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if card_fingerprint:
+            query.append(f"sha={card_fingerprint}")
+        if query:
+            card_url += "?" + "&".join(query)
         temperature_url = _TEMPERATURE_CARD_URL
         query = []
         if version:
@@ -107,7 +121,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         if query:
             vehicle_status_url += "?" + "&".join(query)
         versioned_urls = (
-            f"{_CARD_URL}?v={version}" if version else _CARD_URL,
+            card_url,
             temperature_url,
             tyre_url,
             vehicle_status_url,
