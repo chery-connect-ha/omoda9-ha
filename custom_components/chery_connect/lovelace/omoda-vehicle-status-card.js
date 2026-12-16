@@ -320,6 +320,8 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const missing = !state || ["unknown", "unavailable"].includes(state.state);
     const active = item.key === "lock"
       ? state && state.state === "unlocked"
+      : item.key === "alarm"
+        ? state && state.state === "off"
       : item.key === "sunroof_blind"
         ? this._isOpen(state)
         : this._isOpen(state);
@@ -373,12 +375,14 @@ class OmodaVehicleStatusCard extends HTMLElement {
           { key: "trunk", label: this._text(hass, "trunk") },
           { key: "tailgate_moving", label: this._text(hass, "tailgate_moving") },
           { key: "lock", label: this._text(hass, "lock") },
+          { key: "alarm", label: this._text(hass, "alarm") },
         ],
       },
     ];
     const isActive = (item) => {
       const state = this._state(hass, item.key);
       if (item.key === "lock") return state && state.state === "unlocked";
+      if (item.key === "alarm") return state && state.state === "off";
       return this._isOpen(state);
     };
     const visibleGroups = groups
@@ -405,9 +409,10 @@ class OmodaVehicleStatusCard extends HTMLElement {
 
     const items = [];
     visibleGroups.forEach((group) => group.items.forEach((item) => items.push(item)));
-    const known = items.map((item) => this._state(hass, item.key)).filter(Boolean)
+    const closureItems = items.filter((item) => item.key !== "alarm");
+    const known = closureItems.map((item) => this._state(hass, item.key)).filter(Boolean)
       .filter((state) => !["unknown", "unavailable"].includes(state.state));
-    const openCount = items.filter(isActive).length;
+    const openCount = closureItems.filter(isActive).length;
     const summary = openCount
       ? `${openCount} ${this._text(hass, "summary_open")}`
       : (known.length ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting"));
@@ -417,7 +422,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
     const alarmText = alarmKnown
       ? `${this._text(hass, "alarm")}: ${this._label(hass, "alarm", alarmState)}`
       : "";
-    const alarmClass = !alarmKnown ? "missing" : alarmArmed ? "warning" : "";
+    const alarmClass = !alarmKnown ? "missing" : alarmArmed ? "" : "warning";
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
