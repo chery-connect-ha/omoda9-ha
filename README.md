@@ -139,9 +139,9 @@ For an OMODA app-inspired climate screen, add **OMODA Klimat**:
 type: custom:omoda-temperature-card
 ```
 
-It shows the integration climate entity's target temperature; tap the temperature reading to open
-Home Assistant's climate controls, or use the compact button to switch the climate on/off. It also
-controls available seat heating/ventilation switches,
+It shows the integration climate entity's target temperature; use the −/+ buttons to adjust it,
+tap the temperature reading to open Home Assistant's climate controls, or use the compact button
+to switch the climate on/off. It also controls available seat heating/ventilation switches,
 windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
 climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
 and switch entities. Seat, steering-wheel, and window controls are overlaid on their positions
