@@ -27,3 +27,37 @@ def test_leaves_italian_unchanged():
 
     assert translate_status(source, "it-IT") == source
     assert translate_status(source, "it_IT") == source
+    assert (
+        translate_status(source, "fr-FR")
+        == "Function not authorized for this vehicle 🚫 (this is not the PIN)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (
+            "pl-PL",
+            "Rozpocznij ładowanie: HTTP 200 A00084 — funkcja niedozwolona w tym "
+            "pojeździe 🚫 (to nie PIN) · producent w ogóle nie zezwala na tę funkcję "
+            "w tym pojeździe: żadne dostosowanie polecenia nie sprawi, że zostanie "
+            "zaakceptowane",
+        ),
+        (
+            "en-US",
+            "Start charging: HTTP 200 A00084 — Function not authorized for this "
+            "vehicle 🚫 (this is not the PIN) · The manufacturer does not allow this "
+            "function on this vehicle: No adjustment to the command can make it "
+            "succeed",
+        ),
+    ],
+)
+def test_explains_vehicle_permission_denial_without_suggesting_pin_or_command_changes(
+        language, expected):
+    source = (
+        "Avvia ricarica: HTTP 200 A00084 — funzione non autorizzata su questa auto 🚫 "
+        "(non è il PIN) · il costruttore non autorizza affatto questa funzione su "
+        "questa auto: nessun adattamento può farla passare"
+    )
+
+    assert translate_status(source, language) == expected

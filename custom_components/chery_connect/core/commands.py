@@ -815,6 +815,7 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         # la v1.10.1 aveva appena finito di correggere per tutti gli altri comandi. Ora dichiarano
         # la loro categoria in tabella e ricevono lo stesso avviso preventivo.
         endpoint, saltati, nota = c.get("endpoint"), [], None
+        avviso = None
         if c.get("path"):
             if permessi.categoria_chiusa(c.get("categoria"), ctx.permessi or {}):
                 avvisa(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
@@ -915,6 +916,9 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         break
 
     meaning = CODE_MEANING.get(code, raw[:120])
+    if (code == "A00084" and cmd_key == "ricarica_start"
+            and avviso != permessi.MSG_CATEGORIA_NEGATA):
+        meaning += f" · {permessi.MSG_CATEGORIA_NEGATA}"
     out = f"{c['name']}: HTTP {status} {code or ''} — {meaning}"
     # Una macro che silenziosamente fa sei cose su sette è peggio di un errore: l'utente
     # crede che il lunotto si stia sbrinando. Se abbiamo potato, si dice cosa manca.

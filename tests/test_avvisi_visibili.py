@@ -322,6 +322,22 @@ async def test_il_comando_fallito_mostra_gli_avvisi_NELLO_STATO(hass, integrazio
     assert len(stato) <= STATO_MAX
 
 
+async def test_a00084_avvio_ricarica_spiega_che_non_e_adattabile(hass, integrazione_avviata,
+                                                                cloud):
+    coord = _coordinator(hass, integrazione_avviata)
+    cloud.on("/asc/vehicleControl/", code="A00084")
+
+    with pytest.raises(Exception):
+        await coord.async_send_command("ricarica_start")
+    await hass.async_block_till_done()
+
+    stato = coord.data["cmd_status"]
+    assert "A00084" in stato
+    assert "il costruttore non autorizza affatto questa funzione" in stato
+    assert "nessun adattamento può farla passare" in stato
+    assert len(stato) <= STATO_MAX
+
+
 async def test_un_guasto_nel_comporre_lesito_non_si_sostituisce_allerrore_vero(
         hass, integrazione_avviata, cloud, monkeypatch):
     """L'errore che l'utente riceve deve restare quello dell'AUTO, non il nostro.
