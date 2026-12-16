@@ -41,6 +41,7 @@ from .status_translation import translate_status
 from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
 from .coordinator import SENSORS
 from .entity import Omoda9Entity, in_zona_casa
+from .time_conversion import api_minutes_to_local, shift_weekdays
 
 
 # ───────────────────────── sensori "realtime" (Round B) ─────────────────────────
@@ -886,14 +887,23 @@ class Omoda9TimestampSensor(_Omoda9RestoreSensor):
 GIORNI = {1: "lun", 2: "mar", 3: "mer", 4: "gio", 5: "ven", 6: "sab", 7: "dom"}
 
 
-def _orario(minuti) -> str | None:
-    """`minuti dalla mezzanotte` → "HH:MM", o None se il valore non è un orario valido."""
+def _minuti_locali(minuti) -> tuple[int, int] | None:
+    """Convert valid API minutes to local minutes and a weekday shift."""
     try:
         m = int(minuti)
     except (TypeError, ValueError):
         return None
     if not 0 <= m < 1440:
         return None
+    return api_minutes_to_local(m)
+
+
+def _orario(minuti) -> str | None:
+    """API minutes since midnight → local "HH:MM", or None if invalid."""
+    locale = _minuti_locali(minuti)
+    if locale is None:
+        return None
+    m = locale[0]
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
@@ -913,10 +923,10 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
     esatto della lettura. Mostrarli significherebbe dire all'utente «impostato oggi alle 09:31»
     di un piano che non tocca da mesi.
 
-    ⚠️ `travelTime` è in minuti dalla mezzanotte **locale**, come `startTime` della ricarica
-    programmata (misurato il 2026-08-10: un piano scritto con `startTime = 0` l'app lo mostra
-    come 00:00, non 02:00). È l'unico anello dedotto per analogia fra le due funzioni, ed è
-    per questo che il collaudo prevede il confronto con l'ora mostrata dall'app."""
+    `travelTime` arriva come minuti del clock API. Il 2026-12-16 il valore letto da HA era
+    06:25 mentre l'app mostrava 07:25; si converte quindi dal clock API all'ora locale HA.
+    Quando la conversione attraversa mezzanotte, si spostano anche i giorni del piano.
+    """
 
     _attr_icon = "mdi:calendar-arrow-right"
 
@@ -949,10 +959,15 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
         giorni = piano.get("travelDate")
         giorni = giorni if isinstance(giorni, list) else []
         attrs: dict = {"attiva": str(piano.get("switcher", "0")).strip() not in ("", "0", "None", "False")}
-        orario = _orario(piano.get("travelTime"))
-        if orario:
-            attrs["orario"] = orario
+        locale = _minuti_locali(piano.get("travelTime"))
+        if locale is not None:
+            minuti = locale[0]
+            attrs["orario"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
+            giorno_shift = locale[1]
+        else:
+            giorno_shift = 0
         if giorni:
+            giorni = shift_weekdays(giorni, giorno_shift)
             attrs["giorni"] = giorni
             attrs["giorni_testo"] = ", ".join(
                 translate_status(

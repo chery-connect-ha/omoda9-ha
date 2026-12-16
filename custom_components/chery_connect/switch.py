@@ -34,6 +34,7 @@ from .const import (CAMPO_CLIMA, DOMAIN, MACRO_GRAZIA_S, MACRO_WAKE_WAIT,
                     MACRO_WAKE_WAIT_AWAKE, MACRO_PRESET_S, REAR_DEFROST_MAX_S)
 from .entity import Omoda9Entity, Omoda9OptimisticMixin, field_on
 from .status_translation import translate_status
+from .time_conversion import api_minutes_to_local, local_minutes_to_api
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -635,12 +636,11 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
     inizio" + number "durata", tutti i giorni) e invia mainSwitch=1 + piano attivo;
     spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`.
 
-    `startTime` è in MINUTI dalla mezzanotte. ⚠️ Il commento precedente diceva «verificato dal
-    vivo: 465 = 07:45»: non lo era — 07:45 è 465/60, un'aritmetica, e nessuno aveva mai
-    confrontato quel numero con l'ora mostrata dall'app. Quella falsa sicurezza è costata una
-    notte di indagine sul sospetto (poi smentito) che spedissimo l'ora sfasata del fuso.
-    Il riferimento è l'ora LOCALE — misurato il 2026-08-10 leggendo nell'app il piano che
-    avevamo scritto noi con `startTime = 0`: mostra 00:00, non 02:00."""
+    `startTime` è in minuti del clock API. L'entità `time` resta nell'ora locale di HA;
+    l'integrazione converte il valore in uscita e riconverte l'orario riportato dall'auto.
+    `startTime = 0` è mantenuto invariato: una prova precedente mostrava che l'app visualizza
+    quel valore come 00:00.
+    """
 
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_icon = "mdi:calendar-clock"
@@ -752,6 +752,7 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         try:
             minuti = int(piano["startTime"])
             if 0 <= minuti < 1440:
+                minuti, _ = api_minutes_to_local(minuti, preserve_midnight=True)
                 attrs["orario_sull_auto"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
         except (KeyError, TypeError, ValueError):
             pass
@@ -770,8 +771,9 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         mins = getattr(self.coordinator, "charge_start_minutes", None)
         if mins is None:
             mins = int(getattr(self.coordinator, "charge_start_hour", 8) or 8) * 60
+        start_time, _ = local_minutes_to_api(int(mins), preserve_midnight=True)
         dur_h = int(getattr(self.coordinator, "charge_duration_hours", 6) or 6)
-        return {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": int(mins),
+        return {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": start_time,
                 "switchStatus": switch_status, "timeConsuming": dur_h * 60}
 
     async def async_turn_on(self, **kwargs) -> None:

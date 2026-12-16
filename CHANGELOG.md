@@ -22,6 +22,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 
 - **"A casa" resta disponibile con l'aggiornamento automatico spento.** Il sensore diventava non disponibile ogni volta che l'aggiornamento automatico era spento, anche con una posizione appena letta, mentre il tracker mostrava la stessa posizione. Ora la disponibilità dipende dall'età della posizione: il sensore risponde finché la posizione ha meno di 24 ore. I contatori di energia della ricarica non cambiano: hanno ancora bisogno dell'aggiornamento automatico. *Fixes #94.*
 
+- **Gli orari dei piani ora vengono convertiti tra l'ora del veicolo e quella locale di Home Assistant.** Una verifica sull'auto ha mostrato il piano di ricarica come 23:00 in HA ma 00:00 nell'app, e il piano di partenza come 06:25 in HA ma 07:25 nell'app. I piani letti vengono convertiti in ora locale; il piano di ricarica inviato usa l'offset corrente di HA. Reinviare i piani dopo il cambio dell'ora legale/solare. *La precedente verifica con `startTime = 0` non rilevava questo scarto.*
+
 - **La ricarica programmata accesa da qui non torna più su Off dopo 15 minuti.** Su alcune auto il piano attivato da Home Assistant non torna in telemetria; scaduta l'attesa, l'interruttore ricadeva sul piano di prima del comando e mostrava Off con la ricarica programmata attiva sull'auto e nell'app. Ora l'interruttore tiene l'ultimo valore consegnato all'auto finché l'auto non comunica un piano nuovo. Un piano attivato dall'app ufficiale resta invisibile, perché l'auto non lo invia. *Fixes #49.*
 
 ### 🇬🇧 English
@@ -29,6 +31,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 - **Doors, windows, lock and engine show their real state again on a parked car.** These states arrive via MQTT only while the car publishes; when parked they stayed `unknown`. The realtime read (which carries them with the same encoding) now merges them into the fields the entities read, and the startup read always runs after boot even with automatic update off (read-only, no command). It does not fix an MQTT channel that stays silent (see #54), but the states become visible again. *Relates to #54.*
 
 - **"At home" stays available with automatic update off.** The sensor went unavailable whenever automatic update was off, even with a position just read, while the tracker showed that same position. Availability now depends on the age of the position: the sensor answers while the position is less than 24 hours old. The charging energy counters do not change: they still need automatic update. *Fixes #94.*
+
+- **Schedule times are converted between the vehicle clock and Home Assistant local time.** A live check showed a charging plan as 23:00 in HA but 00:00 in the app, and a departure plan as 06:25 in HA but 07:25 in the app. Read plans are converted to local time; the charging plan sent by HA uses its current UTC offset. Resend plans after a daylight-saving change. *The earlier check using `startTime = 0` did not reveal the offset.*
 
 - **Scheduled charging switched on from here no longer falls back to Off after 15 minutes.** On some cars the plan enabled from Home Assistant never comes back in telemetry; once the wait ran out, the switch fell back to the plan from before the command and showed Off while scheduled charging was active on the car and in the app. The switch now keeps the last value delivered to the car until the car reports a new plan. A plan enabled from the official app is still not visible, because the car does not send it. *Fixes #49.*
 
