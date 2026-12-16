@@ -26,6 +26,7 @@ jobs:
           node --check custom_components/chery_connect/lovelace/omoda-temperature-card.js
           node --check custom_components/chery_connect/lovelace/omoda-tyre-card.js
           node --check custom_components/chery_connect/lovelace/omoda-vehicle-status-card.js
+          node --test tests/chery-card-navigation.test.js
       - name: No optional chaining / nullish coalescing (older Android WebView)
         # `?.` and `??` fail to PARSE on older Android System WebView, which aborts
         # customElements.define() and makes the card show "Configuration error" on the
