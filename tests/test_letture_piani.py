@@ -105,6 +105,32 @@ def test_i_giorni_diventano_leggibili(sensore):
     assert attrs["giorni_testo"] == "lun, mar, mer, gio, ven"
 
 
+def test_nuova_entita_mostra_i_giorni_locali(sensore, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+    from custom_components.chery_connect.sensor import Omoda9DepartureDays
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    sensore.coordinator.hass.config.language = "pl-PL"
+    piano = dict(PIANO_REALE, switcher=1, travelTime=1410, travelDate=[1, 2])
+    _con(sensore, piano)
+    giorni = Omoda9DepartureDays.__new__(Omoda9DepartureDays)
+    giorni.coordinator = sensore.coordinator
+
+    assert giorni._live_value() == "wt., śr."
+    assert giorni.extra_state_attributes["attiva"] is True
+
+
+def test_nuova_entita_non_mostra_giorni_senza_piano(sensore):
+    from custom_components.chery_connect.sensor import Omoda9DepartureDays
+
+    giorni = Omoda9DepartureDays.__new__(Omoda9DepartureDays)
+    giorni.coordinator = sensore.coordinator
+    sensore.coordinator.data = {"realtime": {}}
+
+    assert giorni._live_value() is None
+    assert giorni.extra_state_attributes is None
+
+
 def test_le_date_finte_non_vengono_esposte(sensore):
     """⚠️ Il test che protegge dall'errore peggiore: `createTime`/`updateTime`/`id` sono
     rigenerati a ogni interrogazione e NON devono comparire fra gli attributi."""
