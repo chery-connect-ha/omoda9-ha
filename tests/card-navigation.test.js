@@ -141,6 +141,30 @@ test("vehicle status groups collapse by default and expand for new alerts", () =
   assert.match(content.innerHTML, /<details class="status-group" data-group="doors" open>/);
 });
 
+test("vehicle status hides entities with unknown state", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({});
+  card.content = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._updateSvg = () => {};
+
+  const hass = {
+    states: {
+      "binary_sensor.chery_connect_front_left_door": { state: "unknown" },
+      "binary_sensor.chery_connect_front_right_door": { state: "off" },
+      "binary_sensor.chery_connect_rear_left_door": { state: "on" },
+      "binary_sensor.chery_connect_rear_right_door": { state: "unknown" },
+    },
+  };
+
+  card._render(hass);
+
+  assert.doesNotMatch(card.content.innerHTML, /data-entity="binary_sensor\.chery_connect_front_left_door"/);
+  assert.doesNotMatch(card.content.innerHTML, /data-entity="binary_sensor\.chery_connect_rear_right_door"/);
+  assert.match(card.content.innerHTML, /data-entity="binary_sensor\.chery_connect_front_right_door"/);
+  assert.match(card.content.innerHTML, /data-entity="binary_sensor\.chery_connect_rear_left_door"/);
+});
+
 test("temperature card renders localized seat labels without a position-before-definition error", () => {
   const context = loadCard("omoda-temperature-card.js");
   const card = vm.runInContext("new OmodaTemperatureCard()", context);

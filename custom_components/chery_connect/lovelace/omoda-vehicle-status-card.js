@@ -285,6 +285,10 @@ class OmodaVehicleStatusCard extends HTMLElement {
     return state && ["on", "open"].includes(state.state);
   }
 
+  _isUnknown(state) {
+    return state && state.state === "unknown";
+  }
+
   _label(hass, key, state) {
     if (!state || ["unknown", "unavailable"].includes(state.state)) return this._text(hass, "missing");
     if (key === "lock") {
@@ -370,12 +374,18 @@ class OmodaVehicleStatusCard extends HTMLElement {
       if (item.key === "lock") return state && state.state === "unlocked";
       return this._isOpen(state);
     };
+    const visibleGroups = groups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => !this._isUnknown(this._state(hass, item.key))),
+      }))
+      .filter((group) => group.items.length);
     const previouslyExpanded = new Set(
       Array.from(this.content.querySelectorAll(".status-group[open]"))
         .map((group) => group.dataset.group)
     );
     const activeGroups = new Set(
-      groups.filter((group) => group.items.some(isActive)).map((group) => group.id)
+      visibleGroups.filter((group) => group.items.some(isActive)).map((group) => group.id)
     );
     const expandedGroups = new Set(previouslyExpanded);
     activeGroups.forEach((id) => {
@@ -387,7 +397,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
     this._statusGroupsInitialized = true;
 
     const items = [];
-    groups.forEach((group) => group.items.forEach((item) => items.push(item)));
+    visibleGroups.forEach((group) => group.items.forEach((item) => items.push(item)));
     const known = items.map((item) => this._state(hass, item.key)).filter(Boolean)
       .filter((state) => !["unknown", "unavailable"].includes(state.state));
     const openCount = items.filter(isActive).length;
@@ -402,7 +412,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
         </header>
         <div class="vehicle">${this._svgMarkup || ""}</div>
         <div class="status-groups">
-          ${groups.map((group) => {
+          ${visibleGroups.map((group) => {
             const activeCount = group.items.filter(isActive).length;
             const groupKnown = group.items.filter((item) => {
               const state = this._state(hass, item.key);
