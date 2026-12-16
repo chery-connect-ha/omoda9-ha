@@ -105,14 +105,11 @@ class OmodaTemperatureCard extends HTMLElement {
     const current = Number(attributes.temperature);
     const target = Number.isFinite(current) ? current : 21;
     const climateAvailable = climate && !["unavailable", "unknown"].includes(climate.state);
-    const min = Number.isFinite(Number(attributes.min_temp)) ? Number(attributes.min_temp) : 16;
-    const max = Number.isFinite(Number(attributes.max_temp)) ? Number(attributes.max_temp) : 30;
-    const step = Number.isFinite(Number(attributes.target_temp_step))
-      ? Number(attributes.target_temp_step) : 0.5;
     const isOn = climateAvailable && climate.state !== "off";
     const heatingMode = isOn && ["heat", "heat_cool", "auto"].includes(climate.state);
     const climateStatus = !climate ? this._text(hass, "no_climate")
       : (climateAvailable ? (isOn ? this._text(hass, "climate_on") : this._text(hass, "climate_off")) : this._text(hass, "unavailable"));
+    const powerLabel = this._text(hass, isOn ? "power_on" : "power_off");
     const presets = [
       {
         name: this._text(hass, "cooling"),
@@ -198,17 +195,23 @@ class OmodaTemperatureCard extends HTMLElement {
         </section>` : ""}
         ${climate ? `
           <section class="temperature">
-            <div class="temp-label"><ha-icon icon="mdi:thermometer"></ha-icon> ${this._escape(this._text(hass, "target"))}</div>
-            <div class="temp-adjust">
-              <button type="button" class="adjust" data-action="down" aria-label="${this._escape(this._text(hass, "decrease"))}"
-                ${climateAvailable ? "" : "disabled"}>−</button>
-              <div class="reading">${target.toFixed(1)}<span>°C</span></div>
-              <button type="button" class="adjust" data-action="up" aria-label="${this._escape(this._text(hass, "increase"))}"
-                ${climateAvailable ? "" : "disabled"}>+</button>
+            <div class="temp-label"><ha-icon icon="mdi:thermometer"></ha-icon><span>${this._escape(this._text(hass, "target"))}</span></div>
+            <button type="button" class="temp-step" data-action="down"
+              aria-label="${this._escape(this._text(hass, "decrease"))}"
+              ${climateAvailable ? "" : "disabled"}>−</button>
+            <div class="reading" data-climate-entity="${this._escape(climateId)}"
+              role="button" tabindex="0"
+              aria-label="${this._escape(`${target.toFixed(1)} °C. ${this._text(hass, "open_climate")}`)}">
+              ${target.toFixed(1)}<span>°C</span>
             </div>
-            <button type="button" class="power ${isOn ? "power-on" : ""} ${heatingMode ? "heating" : ""}" data-action="power"
+            <button type="button" class="temp-step" data-action="up"
+              aria-label="${this._escape(this._text(hass, "increase"))}"
+              ${climateAvailable ? "" : "disabled"}>+</button>
+            <button type="button" class="power-quick ${isOn ? "is-on" : ""}" data-action="power"
+              aria-label="${this._escape(powerLabel)}" title="${this._escape(powerLabel)}"
               ${climateAvailable ? "" : "disabled"}>
-              <ha-icon icon="mdi:power"></ha-icon>${isOn ? this._escape(this._text(hass, "power_on")) : this._escape(this._text(hass, "power_off"))}
+              <ha-icon icon="mdi:power"></ha-icon>
+              <span>${this._escape(this._text(hass, isOn ? "off" : "on"))}</span>
             </button>
           </section>
         ` : `<div class="empty">${this._escape(this._text(hass, "empty"))}</div>`}
@@ -222,10 +225,6 @@ class OmodaTemperatureCard extends HTMLElement {
         <div class="error" role="status" hidden></div>
       </div>`;
     this._climateId = climateId;
-    this._target = target;
-    this._step = step > 0 ? step : 0.5;
-    this._min = min;
-    this._max = max;
   }
 
   _showError(error) {
@@ -235,35 +234,69 @@ class OmodaTemperatureCard extends HTMLElement {
     target.hidden = false;
   }
 
+  _openClimate(entityId) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", {
+      bubbles: true,
+      composed: true,
+      detail: { entityId },
+    }));
+  }
+
+  _handleKeydown(event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const climateSection = event.target.closest("[data-climate-entity]");
+    if (!climateSection || !this.content.contains(climateSection)) return;
+    event.preventDefault();
+    this._openClimate(climateSection.getAttribute("data-climate-entity"));
+  }
+
   async _handleClick(event) {
+    const climateSection = event.target.closest("[data-climate-entity]");
+    if (climateSection && this.content.contains(climateSection)) {
+      this._openClimate(climateSection.getAttribute("data-climate-entity"));
+      return;
+    }
     const button = event.target.closest("button");
     if (!button || !this.content.contains(button) || !this._hass) return;
     try {
-      const action = button.getAttribute("data-action");
-      const climate = this._climateId && this._hass.states[this._climateId];
-      const climateAvailable = climate && !["unavailable", "unknown"].includes(climate.state);
-      if (action === "power" && climateAvailable) {
-        await this._hass.callService("climate", "set_hvac_mode", {
-          entity_id: this._climateId,
-          hvac_mode: climate.state === "off" ? "heat_cool" : "off",
-        });
-      } else if ((action === "up" || action === "down") && climateAvailable) {
-        const change = action === "up" ? this._step : -this._step;
-        const temperature = Math.min(this._max, Math.max(this._min, this._target + change));
-        if (temperature !== this._target) {
-          await this._hass.callService("climate", "set_temperature", {
+      if (button.getAttribute("data-action") === "power") {
+        const climate = this._climateId && this._hass.states[this._climateId];
+        if (climate && !["unavailable", "unknown"].includes(climate.state)) {
+          await this._hass.callService("climate", "set_hvac_mode", {
             entity_id: this._climateId,
-            temperature,
+            hvac_mode: climate.state === "off" ? "heat_cool" : "off",
           });
         }
-      } else {
-        const entityId = button.getAttribute("data-seat") || button.getAttribute("data-switch");
-        const state = entityId && this._hass.states[entityId];
-        if (state) {
-          await this._hass.callService("switch", state.state === "on" ? "turn_off" : "turn_on", {
-            entity_id: entityId,
-          });
+        return;
+      }
+      const action = button.getAttribute("data-action");
+      if (action === "up" || action === "down") {
+        const climate = this._climateId && this._hass.states[this._climateId];
+        if (climate && !["unavailable", "unknown"].includes(climate.state)) {
+          const attributes = climate.attributes || {};
+          const current = Number(attributes.temperature);
+          const target = Number.isFinite(current) ? current : 21;
+          const min = Number.isFinite(Number(attributes.min_temp)) ? Number(attributes.min_temp) : 16;
+          const max = Number.isFinite(Number(attributes.max_temp)) ? Number(attributes.max_temp) : 30;
+          const step = Number.isFinite(Number(attributes.target_temp_step))
+            && Number(attributes.target_temp_step) > 0 ? Number(attributes.target_temp_step) : 0.5;
+          const delta = action === "up" ? step : -step;
+          const temperature = Math.min(max, Math.max(min, target + delta));
+          if (temperature !== target) {
+            await this._hass.callService("climate", "set_temperature", {
+              entity_id: this._climateId,
+              temperature,
+            });
+          }
         }
+        return;
+      }
+      const entityId = button.getAttribute("data-seat") || button.getAttribute("data-switch");
+      const state = entityId && this._hass.states[entityId];
+      if (state) {
+        await this._hass.callService("switch", state.state === "on" ? "turn_off" : "turn_on", {
+          entity_id: entityId,
+        });
       }
     } catch (error) {
       this._showError(error);
@@ -277,7 +310,7 @@ class OmodaTemperatureCard extends HTMLElement {
       const style = document.createElement("style");
       style.textContent = `
         ha-card { overflow: hidden; border-radius: 26px; }
-        .app { padding: 18px; color: var(--primary-text-color); background:
+        .app { padding: 14px; color: var(--primary-text-color); background:
           radial-gradient(ellipse at 50% 28%, #f9fcfc 0, #eff7f8 70%, #e8f3f5 100%); }
         .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         h1 { margin: 3px 0 0; font-size: 1.35rem; font-weight: 600; }
@@ -287,7 +320,7 @@ class OmodaTemperatureCard extends HTMLElement {
         .status.on .dot { background: #44b89a; box-shadow: 0 0 0 3px rgba(68,184,154,.14); }
         .status.heating .dot { background: #b3261e; box-shadow: 0 0 0 3px rgba(179,38,30,.14); }
         .preset-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px; margin-top: 16px; }
+          gap: 8px; margin-top: 12px; }
         .preset-control { display: flex; align-items: center; justify-content: center; gap: 7px;
           min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid rgba(151,187,198,.25);
           border-radius: 14px; color: #607983; background: rgba(255,255,255,.84);
@@ -302,28 +335,31 @@ class OmodaTemperatureCard extends HTMLElement {
         .preset-control.cooling.active { color: #1769aa; background: #e7f3fc; border-color: rgba(23,105,170,.24); }
         .preset-control.cooling.active ha-icon { color: #1769aa; }
         .preset-control:disabled { opacity: .45; cursor: default; }
-        .temperature { margin-top: 20px; padding: 18px; border: 1px solid rgba(151,187,198,.22);
-          border-radius: 22px; background: rgba(255,255,255,.84); text-align: center;
-          box-shadow: 0 8px 24px rgba(66,115,130,.07); }
-        .temp-label { display: flex; justify-content: center; align-items: center; gap: 6px;
-          color: var(--secondary-text-color); font-size: .82rem; }
-        .temp-label ha-icon { --mdc-icon-size: 18px; color: #6ca9ba; }
-        .temp-adjust { display: flex; align-items: center; justify-content: space-between; margin: 8px auto 15px;
-          max-width: 250px; }
+        .temperature { margin-top: 12px; padding: 8px; border: 1px solid rgba(151,187,198,.22);
+          display: flex; align-items: center; gap: 5px; border-radius: 16px;
+          background: rgba(255,255,255,.84); box-shadow: 0 5px 16px rgba(66,115,130,.06); }
+        .temp-label { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px;
+          overflow: hidden; color: var(--secondary-text-color); font-size: .75rem; white-space: nowrap; }
+        .temp-label span { overflow: hidden; text-overflow: ellipsis; }
+        .temp-label ha-icon { flex: none; --mdc-icon-size: 14px; color: #6ca9ba; }
         button { font: inherit; }
-        .adjust { width: 46px; height: 46px; border: 0; border-radius: 50%; color: #486f7d;
-          background: #eef7f9; font-size: 1.65rem; cursor: pointer; }
-        .adjust:hover { background: #deeff3; }
-        .reading { color: #253f49; font-size: 3.2rem; font-weight: 300; letter-spacing: -.06em; }
-        .reading span { margin-left: 3px; color: #75909a; font-size: 1.25rem; vertical-align: top; }
-        .power { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-          min-height: 42px; padding: 0 18px; border: 0; border-radius: 99px; color: #45636d;
-          background: #edf5f6; cursor: pointer; font-size: .86rem; font-weight: 600; }
-        .power ha-icon { --mdc-icon-size: 18px; }
-        .power.power-on { color: #fff; background: #4e9cac; }
-        .power.heating { background: #b3261e; }
-        .cabin-map { position: relative; width: min(100%, 430px); aspect-ratio: 600 / 680;
-          margin: 20px auto 0; overflow: hidden; border: 1px solid rgba(151,187,198,.22);
+        .temp-step { display: inline-flex; flex: none; width: 26px; height: 26px; align-items: center;
+          justify-content: center; padding: 0; border: 0; border-radius: 50%; color: #486f7d;
+          background: #eef7f9; font-size: .75rem; cursor: pointer; }
+        .temp-step:hover { background: #deeff3; }
+        .temp-step:disabled { opacity: .45; cursor: default; }
+        .reading { flex: none; margin: 0; padding: 4px 1px; border-radius: 6px; color: #253f49;
+          font-size: .75rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+        .reading:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .reading span { margin-left: 2px; color: #75909a; font-size: inherit; }
+        .power-quick { display: inline-flex; flex: none; align-items: center; justify-content: center;
+          gap: 4px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 99px;
+          color: #fff; background: #4e9cac; cursor: pointer; font-size: .75rem; font-weight: 600; }
+        .power-quick ha-icon { --mdc-icon-size: 14px; }
+        .power-quick.is-on { background: #b3261e; }
+        .power-quick:disabled { opacity: .45; cursor: default; }
+        .cabin-map { position: relative; width: min(100%, 430px); aspect-ratio: 600 / 620;
+          margin: 12px auto 0; overflow: hidden; border: 1px solid rgba(151,187,198,.22);
           border-radius: 20px; background: #e4e8ee; }
         .cabin-image { display: block; width: 100%; height: 100%; object-fit: cover; }
         .seat-overlay, .control-overlay { position: absolute; z-index: 1; transform: translate(-50%, -50%); }
@@ -367,7 +403,7 @@ class OmodaTemperatureCard extends HTMLElement {
         .error { margin-top: 12px; padding: 10px 12px; border-radius: 12px;
           color: var(--error-color, #b3261e); background: rgba(179,38,30,.08); font-size: .82rem; }
         @media (max-width: 360px) {
-          .app { padding: 14px; }
+          .app { padding: 12px; }
           .seat-control { gap: 2px; padding: 5px 3px; font-size: .58rem; }
           .seat-control ha-icon { --mdc-icon-size: 14px; }
           .comfort-control { gap: 3px; padding: 5px 6px; font-size: .58rem; }
@@ -380,6 +416,7 @@ class OmodaTemperatureCard extends HTMLElement {
       card.appendChild(this.content);
       this.appendChild(card);
       this.content.addEventListener("click", (event) => this._handleClick(event));
+      this.content.addEventListener("keydown", (event) => this._handleKeydown(event));
     }
     this._render(hass);
   }
@@ -396,7 +433,7 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "omoda-temperature-card")) {
   window.customCards.push({
     type: "omoda-temperature-card",
-    name: "OMODA Temperature",
+    name: "OMODA Climate",
     preview: true,
     description: "Climate and seat comfort controls inspired by the OMODA app.",
   });

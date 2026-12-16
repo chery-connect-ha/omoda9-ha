@@ -81,11 +81,11 @@ test("bundled cards translate built-in labels for supported languages", () => {
 
   const temperatureContext = loadCard("omoda-temperature-card.js");
   const temperature = vm.runInContext("new OmodaTemperatureCard()", temperatureContext);
-  assert.equal(temperature._text({ language: "nl" }, "title"), "Temperatuur");
+  assert.equal(temperature._text({ language: "nl" }, "title"), "Klimaat");
   assert.equal(temperature._text({ language: "it" }, "target"), "Temperatura desiderata");
-  assert.equal(temperature._text({ language: "pl" }, "power_on"), "Wyłącz klimatyzację");
+  assert.equal(temperature._text({ language: "pl" }, "open_climate"), "Otwórz sterowanie klimatyzacją");
   temperature.setConfig({ language: "en" });
-  assert.equal(temperature._text({ language: "pl" }, "title"), "Temperature");
+  assert.equal(temperature._text({ language: "pl" }, "title"), "Climate");
 
   const statusContext = loadCard("omoda-vehicle-status-card.js");
   const status = vm.runInContext("new OmodaVehicleStatusCard()", statusContext);
@@ -157,7 +157,7 @@ test("temperature card renders localized seat labels without a position-before-d
     states: {
       "climate.chery_connect_climate": {
         state: "heat",
-        attributes: { temperature: 21, min_temp: 16, max_temp: 30, target_temp_step: 0.5 },
+        attributes: { temperature: 21 },
       },
       "switch.chery_connect_driver_seat_heating": { state: "off", attributes: {} },
       "switch.chery_connect_driver_seat_ventilation": { state: "off", attributes: {} },
@@ -169,4 +169,125 @@ test("temperature card renders localized seat labels without a position-before-d
 
   assert.match(card.content.innerHTML, /Verwarming: Bestuurder/);
   assert.match(card.content.innerHTML, /Temperatuur/);
+});
+
+test("temperature reading opens the climate entity's more-info controls", async () => {
+  const context = loadCard("omoda-temperature-card.js");
+  const card = vm.runInContext("new OmodaTemperatureCard()", context);
+  card.setConfig({});
+  const climateSection = {
+    getAttribute: () => "climate.chery_connect_climate",
+  };
+  card.content = {
+    innerHTML: "",
+    contains: (element) => element === climateSection,
+  };
+  card._hass = {
+    language: "en",
+    states: {
+      "climate.chery_connect_climate": {
+        state: "off",
+        attributes: { temperature: 22 },
+      },
+    },
+  };
+  const events = [];
+  card.dispatchEvent = (event) => events.push(event);
+
+  card._render(card._hass);
+  assert.match(card.content.innerHTML, /data-climate-entity="climate\.chery_connect_climate"/);
+  assert.doesNotMatch(card.content.innerHTML, /Dotknij, aby zmienić|class="adjust"/);
+  assert.match(card.content.innerHTML, /data-action="down"[^>]*>−/);
+  assert.match(card.content.innerHTML, /data-action="up"[^>]*>\+/);
+  assert.match(card.content.innerHTML, /class="power-quick/);
+
+  await card._handleClick({
+    target: { closest: (selector) => selector === "[data-climate-entity]" ? climateSection : null },
+  });
+
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "hass-more-info");
+  assert.equal(events[0].detail.entityId, "climate.chery_connect_climate");
+});
+
+test("quick climate button toggles hvac mode without opening more-info", async () => {
+  const context = loadCard("omoda-temperature-card.js");
+  const card = vm.runInContext("new OmodaTemperatureCard()", context);
+  const calls = [];
+  const button = {
+    getAttribute: (name) => name === "data-action" ? "power" : null,
+  };
+  card.content = {
+    innerHTML: "",
+    contains: (element) => element === button,
+  };
+  card._hass = {
+    states: {
+      "climate.chery_connect_climate": { state: "heat_cool" },
+    },
+    callService: (...args) => calls.push(args),
+  };
+  card._climateId = "climate.chery_connect_climate";
+  card.dispatchEvent = () => assert.fail("power button should not open more-info");
+
+  await card._handleClick({
+    target: { closest: (selector) => selector === "button" ? button : null },
+  });
+
+  assert.deepEqual(calls, [[
+    "climate",
+    "set_hvac_mode",
+    { entity_id: "climate.chery_connect_climate", hvac_mode: "off" },
+  ]]);
+});
+
+test("temperature step buttons set the climate target by its configured step", async () => {
+  const context = loadCard("omoda-temperature-card.js");
+  const card = vm.runInContext("new OmodaTemperatureCard()", context);
+  const calls = [];
+  const button = {
+    getAttribute: (name) => name === "data-action" ? "up" : null,
+  };
+  card.content = { contains: (element) => element === button };
+  card._hass = {
+    states: {
+      "climate.chery_connect_climate": {
+        state: "heat_cool",
+        attributes: { temperature: 21, min_temp: 16, max_temp: 30, target_temp_step: 1 },
+      },
+    },
+    callService: (...args) => calls.push(args),
+  };
+  card._climateId = "climate.chery_connect_climate";
+
+  await card._handleClick({
+    target: { closest: (selector) => selector === "button" ? button : null },
+  });
+
+  assert.deepEqual(calls, [[
+    "climate",
+    "set_temperature",
+    { entity_id: "climate.chery_connect_climate", temperature: 22 },
+  ]]);
+});
+
+test("temperature reading opens climate controls from the keyboard", () => {
+  const context = loadCard("omoda-temperature-card.js");
+  const card = vm.runInContext("new OmodaTemperatureCard()", context);
+  const climateSection = {
+    getAttribute: () => "climate.chery_connect_climate",
+  };
+  card.content = { contains: (element) => element === climateSection };
+  const events = [];
+  card.dispatchEvent = (event) => events.push(event);
+  let prevented = false;
+
+  card._handleKeydown({
+    key: "Enter",
+    target: { closest: (selector) => selector === "[data-climate-entity]" ? climateSection : null },
+    preventDefault: () => { prevented = true; },
+  });
+
+  assert.equal(prevented, true);
+  assert.equal(events[0].detail.entityId, "climate.chery_connect_climate");
 });
