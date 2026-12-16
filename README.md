@@ -160,7 +160,8 @@ type: custom:omoda-tyre-card
 
 The card uses the integration's four tyre pressure, temperature, and warning entities
 automatically. A warning entity in the `on` state means the vehicle reported a tyre alert;
-`off` means no alert. If your entity IDs differ, override only the affected wheel in `tires`:
+`off` means no alert. Click the center vehicle image to open its device page. If your entity IDs
+differ, override only the affected wheel in `tires`:
 
 ```yaml
 type: custom:omoda-tyre-card

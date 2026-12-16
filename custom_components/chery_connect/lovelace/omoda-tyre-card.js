@@ -52,6 +52,18 @@ class OmodaTyreCard extends HTMLElement {
     return state && !["unknown", "unavailable", ""].includes(state.state);
   }
 
+  _deviceId() {
+    const registry = this._hass.entities;
+    if (!registry) return null;
+    for (const tire of this.config.tires) {
+      for (const entityId of [tire.pressure, tire.temperature, tire.warning]) {
+        const deviceId = registry[entityId] && registry[entityId].device_id;
+        if (deviceId) return deviceId;
+      }
+    }
+    return null;
+  }
+
   _value(state) {
     if (!this._available(state)) return "—";
     if (this._hass && typeof this._hass.formatEntityState === "function") {
@@ -116,6 +128,9 @@ class OmodaTyreCard extends HTMLElement {
     const frontRight = getTire("front_right", "right");
     const rearLeft = getTire("rear_left", "left");
     const rearRight = getTire("rear_right", "right");
+    const deviceId = this._deviceId();
+    const vehicle = `<img class="vehicle" src="/chery_connect_card/omoda-tyre-car-top.png"
+      alt="Widok samochodu i kół z góry">`;
 
     this.content.innerHTML = `
       <div class="app">
@@ -125,8 +140,9 @@ class OmodaTyreCard extends HTMLElement {
         </header>
         <section class="layout" aria-label="Stan czterech opon">
           ${frontLeft}
-          <img class="vehicle" src="/chery_connect_card/omoda-tyre-car-top.png"
-            alt="Widok samochodu i kół z góry">
+          ${deviceId
+            ? `<a class="vehicle-link" href="/config/devices/device/${this._escape(deviceId)}">${vehicle}</a>`
+            : vehicle}
           ${frontRight}
           ${rearLeft}
           ${rearRight}
@@ -153,6 +169,8 @@ class OmodaTyreCard extends HTMLElement {
         .subtitle { margin-top: 3px; color: var(--secondary-text-color); font-size: .78rem; }
         .layout { display: grid; grid-template-columns: minmax(0, 1fr) 158px minmax(0, 1fr);
           grid-template-rows: 1fr 1fr; align-items: center; gap: 5px 2px; min-height: 270px; margin-top: 12px; }
+        .vehicle-link { grid-column: 2; grid-row: 1 / 3; display: flex; align-items: center;
+          justify-content: center; width: 100%; height: 100%; }
         .vehicle { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 100%; max-height: 270px;
           object-fit: contain; }
         .tire { display: flex; align-items: center; justify-content: center; min-width: 0; cursor: pointer; }
@@ -176,7 +194,7 @@ class OmodaTyreCard extends HTMLElement {
         @media (max-width: 360px) {
           .app { padding: 16px 10px 12px; }
           .layout { grid-template-columns: minmax(0, 1fr) 140px minmax(0, 1fr); min-height: 250px; }
-          .vehicle { max-height: 250px; }
+          .vehicle, .vehicle-link { max-height: 250px; }
           .pressure { font-size: .75rem; }
           .position { font-size: .56rem; }
         }
