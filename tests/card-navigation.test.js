@@ -4,13 +4,12 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-test("vehicle hero uses a Home Assistant internal link to the device", () => {
+const loadCard = (file) => {
   const source = fs.readFileSync(
-    path.join(__dirname, "../custom_components/chery_connect/lovelace/chery-card.js"),
+    path.join(__dirname, "../custom_components/chery_connect/lovelace", file),
     "utf8"
   );
   const context = vm.createContext({
-    Event,
     CustomEvent,
     HTMLElement: class {
       appendChild() {}
@@ -21,8 +20,12 @@ test("vehicle hero uses a Home Assistant internal link to the device", () => {
     },
     window: { customCards: [] },
   });
-
   vm.runInContext(source, context);
+  return context;
+};
+
+test("Chery card hero uses an internal link to the device", () => {
+  const context = loadCard("chery-card.js");
   const card = vm.runInContext("new CheryCard()", context);
   card.config = { show_all: false };
   card.content = { innerHTML: "" };
@@ -40,4 +43,24 @@ test("vehicle hero uses a Home Assistant internal link to the device", () => {
     /<a class="hero-link" href="\/config\/devices\/device\/car-id">/
   );
   assert.doesNotMatch(card.content.innerHTML, /data-device=/);
+});
+
+test("tyre card vehicle image uses an internal link to the device", () => {
+  const context = loadCard("omoda-tyre-card.js");
+  const card = vm.runInContext("new OmodaTyreCard()", context);
+  card.setConfig({});
+  card._hass = {
+    entities: {
+      "sensor.chery_connect_tire_pressure_front_left": { device_id: "car-id" },
+    },
+    states: {},
+  };
+  card.content = { innerHTML: "" };
+
+  card._render();
+
+  assert.match(
+    card.content.innerHTML,
+    /<a class="vehicle-link" href="\/config\/devices\/device\/car-id"><img class="vehicle"/
+  );
 });
