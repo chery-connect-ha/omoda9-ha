@@ -20,6 +20,13 @@ const loadCard = (file) => {
     },
     window: { customCards: [] },
   });
+  if (file !== "card-translations.js") {
+    const translations = fs.readFileSync(
+      path.join(__dirname, "../custom_components/chery_connect/lovelace/card-translations.js"),
+      "utf8"
+    );
+    vm.runInContext(translations, context);
+  }
   vm.runInContext(source, context);
   return context;
 };
@@ -63,4 +70,63 @@ test("tyre card vehicle image uses an internal link to the device", () => {
     card.content.innerHTML,
     /<a class="vehicle-link" href="\/config\/devices\/device\/car-id"><img class="vehicle"/
   );
+});
+
+test("bundled cards translate built-in labels for supported languages", () => {
+  const tyreContext = loadCard("omoda-tyre-card.js");
+  const tyre = vm.runInContext("new OmodaTyreCard()", tyreContext);
+  assert.equal(tyre._text({ language: "nl" }, "title"), "Bandmonitoring");
+  assert.equal(tyre._text({ language: "it" }, "title"), "Monitoraggio pneumatici");
+  assert.equal(tyre._text({ language: "pl" }, "title"), "Monitoring opon");
+
+  const temperatureContext = loadCard("omoda-temperature-card.js");
+  const temperature = vm.runInContext("new OmodaTemperatureCard()", temperatureContext);
+  assert.equal(temperature._text({ language: "nl" }, "title"), "Temperatuur");
+  assert.equal(temperature._text({ language: "it" }, "target"), "Temperatura desiderata");
+  assert.equal(temperature._text({ language: "pl" }, "power_on"), "Wyłącz klimatyzację");
+  temperature.setConfig({ language: "en" });
+  assert.equal(temperature._text({ language: "pl" }, "title"), "Temperature");
+
+  const statusContext = loadCard("omoda-vehicle-status-card.js");
+  const status = vm.runInContext("new OmodaVehicleStatusCard()", statusContext);
+  assert.equal(status._text({ language: "nl" }, "doors"), "Deuren");
+  assert.equal(status._text({ language: "it" }, "windows"), "Finestrini");
+  assert.equal(status._text({ language: "pl" }, "locked"), "Zamknięty");
+
+  const cheryContext = loadCard("chery-card.js");
+  const chery = vm.runInContext("new CheryCard()", cheryContext);
+  assert.equal(chery._text({ language: "nl" }, "range"), "Bereik");
+  assert.equal(chery._text({ language: "it" }, "battery_low"), "Batteria scarica");
+  assert.equal(chery._text({ language: "pl" }, "charging"), "Ładowanie");
+  assert.equal(chery._text({}, "range"), "Range");
+});
+
+test("temperature card renders localized seat labels without a position-before-definition error", () => {
+  const context = loadCard("omoda-temperature-card.js");
+  const card = vm.runInContext("new OmodaTemperatureCard()", context);
+  card.setConfig({
+    seats: [{
+      position: "driver",
+      heating: "switch.chery_connect_driver_seat_heating",
+      ventilation: "switch.chery_connect_driver_seat_ventilation",
+    }],
+    comfort_controls: [],
+  });
+  card._hass = {
+    language: "nl",
+    states: {
+      "climate.chery_connect_climate": {
+        state: "heat",
+        attributes: { temperature: 21, min_temp: 16, max_temp: 30, target_temp_step: 0.5 },
+      },
+      "switch.chery_connect_driver_seat_heating": { state: "off", attributes: {} },
+      "switch.chery_connect_driver_seat_ventilation": { state: "off", attributes: {} },
+    },
+  };
+  card.content = { innerHTML: "" };
+
+  card._render(card._hass);
+
+  assert.match(card.content.innerHTML, /Verwarming: Bestuurder/);
+  assert.match(card.content.innerHTML, /Temperatuur/);
 });

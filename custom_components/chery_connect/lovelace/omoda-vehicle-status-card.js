@@ -195,9 +195,16 @@ const VEHICLE_STATUS_SVG = `
 </svg>`;
 
 class OmodaVehicleStatusCard extends HTMLElement {
+  _language(hass) {
+    return window.CheryCardTranslations.getLanguage(hass, this.config);
+  }
+
+  _text(hass, key) {
+    return window.CheryCardTranslations.translate("status", hass, this.config, key);
+  }
   setConfig(config) {
     this.config = Object.assign({
-      title: "Stan pojazdu",
+      title: "",
       entities: {
         front_left_door: "binary_sensor.chery_connect_front_left_door",
         front_right_door: "binary_sensor.chery_connect_front_right_door",
@@ -244,16 +251,17 @@ class OmodaVehicleStatusCard extends HTMLElement {
       const response = await fetch(`/chery_connect_card/omoda-vehicle-status.svg?v=${Date.now()}`, {
         cache: "no-store",
       });
-      if (!response.ok) throw new Error(`Nie udało się pobrać SVG: ${response.status}`);
+      if (!response.ok) throw new Error(`${this._text(hass, "load_failed")}: ${response.status}`);
       const svg = await response.text();
       this._svgMarkup = svg
         .replace(/id="/g, `id="${this._svgPrefix}`)
         .replace(/url\(#/g, `url(#${this._svgPrefix}`)
-        .replace(/href="#/g, `href="#${this._svgPrefix}`);
+        .replace(/href="#/g, `href="#${this._svgPrefix}`)
+        .replace(/aria-label="[^"]*"/, `aria-label="${this._escape(this._text(hass, "image"))}"`);
       this._render(hass);
     } catch (error) {
-      console.error("OMODA vehicle status: unable to load vehicle SVG", error);
-      this.content.innerHTML = '<div class="vehicle-load-error">Nie udało się załadować grafiki pojazdu</div>';
+      console.error(this._text(hass, "load_failed"), error);
+      this.content.innerHTML = `<div class="vehicle-load-error">${this._text(hass, "load_error")}</div>`;
     } finally {
       this._svgLoading = false;
     }
@@ -277,20 +285,20 @@ class OmodaVehicleStatusCard extends HTMLElement {
     return state && ["on", "open"].includes(state.state);
   }
 
-  _label(key, state) {
-    if (!state || ["unknown", "unavailable"].includes(state.state)) return "Brak danych";
+  _label(hass, key, state) {
+    if (!state || ["unknown", "unavailable"].includes(state.state)) return this._text(hass, "missing");
     if (key === "lock") {
-      if (state.state === "locked") return "Zamknięty";
-      if (state.state === "unlocked") return "Otwarty";
+      if (state.state === "locked") return this._text(hass, "locked");
+      if (state.state === "unlocked") return this._text(hass, "unlocked");
       return state.state;
     }
-    if (key === "tailgate_moving") return this._isOpen(state) ? "W ruchu" : "Spoczynek";
-    if (key === "sunroof_blind") return this._isOpen(state) ? "Odsłonięta" : "Zasłonięta";
+    if (key === "tailgate_moving") return this._isOpen(state) ? this._text(hass, "moving") : this._text(hass, "resting");
+    if (key === "sunroof_blind") return this._isOpen(state) ? this._text(hass, "open_blind") : this._text(hass, "closed_blind");
     const opened = this._isOpen(state);
     if (["hood", "trunk", "sunroof", "front_left_door", "front_right_door",
       "rear_left_door", "rear_right_door", "front_left_window", "front_right_window",
       "rear_left_window", "rear_right_window"].includes(key)) {
-      return opened ? "Otwarte" : "Zamknięte";
+      return opened ? this._text(hass, "open") : this._text(hass, "closed");
     }
     return state.state;
   }
@@ -307,7 +315,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
     return `<button class="status-row ${active ? "active" : ""} ${missing ? "missing" : ""}"
       type="button" data-entity="${this._escape(entityId)}" ${state ? "" : "disabled"}>
       <span class="indicator"></span><span class="row-label">${this._escape(item.label)}</span>
-      <span class="row-state">${this._escape(this._label(item.key, state))}</span>
+      <span class="row-state">${this._escape(this._label(hass, item.key, state))}</span>
     </button>`;
   }
 
@@ -325,32 +333,32 @@ class OmodaVehicleStatusCard extends HTMLElement {
   _render(hass) {
     const groups = [
       {
-        title: "Drzwi",
+        title: this._text(hass, "doors"),
         items: [
-          { key: "front_left_door", label: "Przednie lewe" },
-          { key: "front_right_door", label: "Przednie prawe" },
-          { key: "rear_left_door", label: "Tylne lewe" },
-          { key: "rear_right_door", label: "Tylne prawe" },
+          { key: "front_left_door", label: this._text(hass, "front_left") },
+          { key: "front_right_door", label: this._text(hass, "front_right") },
+          { key: "rear_left_door", label: this._text(hass, "rear_left") },
+          { key: "rear_right_door", label: this._text(hass, "rear_right") },
         ],
       },
       {
-        title: "Okna",
+        title: this._text(hass, "windows"),
         items: [
-          { key: "front_left_window", label: "Przednie lewe" },
-          { key: "front_right_window", label: "Przednie prawe" },
-          { key: "rear_left_window", label: "Tylne lewe" },
-          { key: "rear_right_window", label: "Tylne prawe" },
+          { key: "front_left_window", label: this._text(hass, "front_left") },
+          { key: "front_right_window", label: this._text(hass, "front_right") },
+          { key: "rear_left_window", label: this._text(hass, "rear_left") },
+          { key: "rear_right_window", label: this._text(hass, "rear_right") },
         ],
       },
       {
-        title: "Pozostałe",
+        title: this._text(hass, "other"),
         items: [
-          { key: "sunroof", label: "Szyberdach" },
-          { key: "sunroof_blind", label: "Roleta szyberdachu" },
-          { key: "hood", label: "Maska" },
-          { key: "trunk", label: "Klapa bagażnika" },
-          { key: "tailgate_moving", label: "Klapa bagażnika w ruchu" },
-          { key: "lock", label: "Centralny zamek" },
+          { key: "sunroof", label: this._text(hass, "sunroof") },
+          { key: "sunroof_blind", label: this._text(hass, "blind") },
+          { key: "hood", label: this._text(hass, "hood") },
+          { key: "trunk", label: this._text(hass, "trunk") },
+          { key: "tailgate_moving", label: this._text(hass, "tailgate_moving") },
+          { key: "lock", label: this._text(hass, "lock") },
         ],
       },
     ];
@@ -365,12 +373,12 @@ class OmodaVehicleStatusCard extends HTMLElement {
       return this._isOpen(state);
     }).length;
     const summary = openCount
-      ? `${openCount} otwartych / aktywnych`
-      : (known.length ? "Wszystko zamknięte" : "Oczekiwanie na dane");
+      ? `${openCount} ${this._text(hass, "summary_open")}`
+      : (known.length ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting"));
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
-          <div><h1>${this._escape(this.config.title)}</h1><p>Drzwi, okna i elementy nadwozia</p></div>
+          <div><h1>${this._escape(this.config.title || this._text(hass, "title"))}</h1><p>${this._escape(this._text(hass, "subtitle"))}</p></div>
           <div class="summary ${openCount ? "warning" : ""}">${this._escape(summary)}</div>
         </header>
         <div class="vehicle">${this._svgMarkup || ""}</div>
@@ -502,8 +510,8 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "omoda-vehicle-status-card")) {
   window.customCards.push({
     type: "omoda-vehicle-status-card",
-    name: "OMODA Status pojazdu",
+    name: "OMODA Vehicle Status",
     preview: true,
-    description: "Widok drzwi, okien, szyberdachu i klap z animowanym rzutem auta.",
+    description: "Animated top view of doors, windows, sunroof, and tailgate.",
   });
 }

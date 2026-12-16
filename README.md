@@ -122,6 +122,10 @@ The integration bundles a custom card and **loads it automatically** — after a
 appears in **Add card → Custom → "Chery Card"** (no manual resource to add). It's a curated
 summary: vehicle name, battery %, charging state, estimated range, and warnings (tyre, low
 battery, offline) shown **only when something's wrong**.
+All bundled OMODA cards use the Home Assistant frontend language and support English, Dutch,
+Italian, and Polish. Built-in card labels are translated automatically; remove any
+language-specific defaults from older dashboard examples if you want the selected frontend
+language to control those labels.
 
 Minimal config just works:
 
@@ -190,6 +194,7 @@ Options (all optional):
 | `image` | Header image URL (overrides the one set in the integration options) |
 | `show_all: true` | Also list every remaining entity, grouped |
 | `entities: [...]` | Append your own rows (entity ids) |
+| `language` | Optional card language override: `en`, `nl`, `it`, or `pl` (default: the Home Assistant locale, falling back to English) |
 
 **A card shows "Configuration error" on the mobile app (but works on desktop)?** The integration
 auto-loads the cards, but the companion app doesn't always pick that up. **Add the resource
@@ -198,7 +203,9 @@ manually once**: **Settings → Dashboards → ⋮ (top-right) → Resources →
 `/chery_connect_card/omoda-temperature-card.js` for OMODA Temperatura or
 `/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring or
 `/chery_connect_card/omoda-vehicle-status-card.js` for OMODA Vehicle Status, and choose
-**JavaScript module**. Then fully close and reopen the app (if it still shows the old state,
+**JavaScript module**. Add `/chery_connect_card/card-translations.js` **first**, followed by
+the card module you use. The shared module provides all bundled card translations.
+Then fully close and reopen the app (if it still shows the old state,
 **App configuration → Debugging → Reset frontend cache** first). You only need to add the
 resource once; it applies to every dashboard.
 

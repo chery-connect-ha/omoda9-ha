@@ -1,37 +1,45 @@
 class OmodaTyreCard extends HTMLElement {
+  _language(hass) {
+    return window.CheryCardTranslations.getLanguage(hass, this.config);
+  }
+
+  _text(hass, key) {
+    return window.CheryCardTranslations.translate("tyre", hass, this.config, key);
+  }
+
   setConfig(config) {
     const defaults = [
       {
         position: "front_left",
-        label: "Przednia lewa",
+        label: "",
         pressure: "sensor.chery_connect_tire_pressure_front_left",
         temperature: "sensor.chery_connect_tire_temperature_front_left",
         warning: "binary_sensor.chery_connect_tire_warning_front_left",
       },
       {
         position: "front_right",
-        label: "Przednia prawa",
+        label: "",
         pressure: "sensor.chery_connect_tire_pressure_front_right",
         temperature: "sensor.chery_connect_tire_temperature_front_right",
         warning: "binary_sensor.chery_connect_tire_warning_front_right",
       },
       {
         position: "rear_left",
-        label: "Tylna lewa",
+        label: "",
         pressure: "sensor.chery_connect_tire_pressure_rear_left",
         temperature: "sensor.chery_connect_tire_temperature_rear_left",
         warning: "binary_sensor.chery_connect_tire_warning_rear_left",
       },
       {
         position: "rear_right",
-        label: "Tylna prawa",
+        label: "",
         pressure: "sensor.chery_connect_tire_pressure_rear_right",
         temperature: "sensor.chery_connect_tire_temperature_rear_right",
         warning: "binary_sensor.chery_connect_tire_warning_rear_right",
       },
     ];
     const supplied = config || {};
-    this.config = Object.assign({ title: "Monitoring opon" }, supplied);
+    this.config = Object.assign({ title: "" }, supplied);
     this.config.tires = defaults.map((tire) => {
       const custom = Array.isArray(supplied.tires)
         ? supplied.tires.find((item) => item && item.position === tire.position) : null;
@@ -75,23 +83,18 @@ class OmodaTyreCard extends HTMLElement {
 
   _warningMarkup(tire) {
     const state = this._hass.states[tire.warning];
-    const position = {
-      front_left: "przednia lewa",
-      front_right: "przednia prawa",
-      rear_left: "tylna lewa",
-      rear_right: "tylna prawa",
-    }[tire.position] || tire.label;
+    const position = tire.label || this._text(this._hass, tire.position);
     const available = this._available(state);
     const active = available && state.state === "on";
-    const status = !available ? "Brak danych" : active ? "Aktywne" : "Brak";
+    const status = !available ? this._text(this._hass, "missing") : active ? this._text(this._hass, "active") : this._text(this._hass, "clear");
     const entityAttribute = state
       ? `data-entity="${this._escape(tire.warning)}"`
       : "";
 
     return `<div class="warning-status ${active ? "active" : available ? "clear" : "missing"}"
-      role="status" aria-label="Ostrzeżenie opon — ${this._escape(position)}: ${status}"
+      role="status" aria-label="${this._escape(this._text(this._hass, "warning"))} — ${this._escape(position)}: ${status}"
       ${entityAttribute}>
-      <span class="warning-dot"></span><span>Ostrzeżenie: ${status}</span>
+      <span class="warning-dot"></span><span>${this._escape(this._text(this._hass, "warning"))}: ${status}</span>
     </div>`;
   }
 
@@ -106,7 +109,7 @@ class OmodaTyreCard extends HTMLElement {
 
     return `<div class="tire ${side}" ${dataEntity ? `data-entity="${this._escape(dataEntity)}"` : ""}>
       <div class="readings">
-        <div class="position">${this._escape(tire.label)}</div>
+        <div class="position">${this._escape(tire.label || this._text(this._hass, tire.position))}</div>
         <div class="pressure">${this._escape(this._value(pressure))}</div>
         <div class="temperature">${this._escape(this._value(temperature))}</div>
         ${this._warningMarkup(tire)}
@@ -130,15 +133,15 @@ class OmodaTyreCard extends HTMLElement {
     const rearRight = getTire("rear_right", "right");
     const deviceId = this._deviceId();
     const vehicle = `<img class="vehicle" src="/chery_connect_card/omoda-tyre-car-top.png"
-      alt="Widok samochodu i kół z góry">`;
+      alt="${this._escape(this._text(this._hass, "image"))}">`;
 
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
-          <h1>${this._escape(this.config.title)}</h1>
-          <div class="subtitle">Ciśnienie i temperatura</div>
+          <h1>${this._escape(this.config.title || this._text(this._hass, "title"))}</h1>
+          <div class="subtitle">${this._escape(this._text(this._hass, "subtitle"))}</div>
         </header>
-        <section class="layout" aria-label="Stan czterech opon">
+        <section class="layout" aria-label="${this._escape(this._text(this._hass, "title"))}">
           ${frontLeft}
           ${deviceId
             ? `<a class="vehicle-link" href="/config/devices/device/${this._escape(deviceId)}">${vehicle}</a>`
@@ -150,7 +153,7 @@ class OmodaTyreCard extends HTMLElement {
         <div class="hint" ${tires.some((tire) => tire && (this._available(this._hass.states[tire.pressure])
           || this._available(this._hass.states[tire.temperature])
           || this._available(this._hass.states[tire.warning]))) ? "hidden" : ""}>
-          Dane pojawią się po otrzymaniu telemetrii z samochodu.
+          ${this._escape(this._text(this._hass, "hint"))}
         </div>
       </div>`;
   }
@@ -229,8 +232,8 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "omoda-tyre-card")) {
   window.customCards.push({
     type: "omoda-tyre-card",
-    name: "OMODA Monitor opon",
+    name: "OMODA Tyre Monitoring",
     preview: true,
-    description: "Stan ciśnienia i temperatury czterech opon.",
+    description: "Pressure and temperature status for all four tyres.",
   });
 }

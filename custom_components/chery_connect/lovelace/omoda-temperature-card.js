@@ -1,54 +1,62 @@
 class OmodaTemperatureCard extends HTMLElement {
+  _language(hass) {
+    return window.CheryCardTranslations.getLanguage(hass, this.config);
+  }
+
+  _text(hass, key) {
+    return window.CheryCardTranslations.translate("temperature", hass, this.config, key);
+  }
+
   setConfig(config) {
     this.config = Object.assign({
       climate_entity: "climate.chery_connect_climate",
-      title: "Temperatura",
+      title: "",
       seats: [
         {
-          name: "Kierowca",
+          name: "",
           heating: "switch.chery_connect_driver_seat_heating",
           ventilation: "switch.chery_connect_driver_seat_ventilation",
         },
         {
-          name: "Pasażer",
+          name: "",
           heating: "switch.chery_connect_passenger_seat_heating",
           ventilation: "switch.chery_connect_passenger_seat_ventilation",
         },
         {
-          name: "Tył lewy",
+          name: "",
           heating: "switch.chery_connect_rear_left_seat_heating",
           ventilation: "switch.chery_connect_rear_left_seat_ventilation",
         },
         {
-          name: "Tył prawy",
+          name: "",
           heating: "switch.chery_connect_rear_right_seat_heating",
           ventilation: "switch.chery_connect_rear_right_seat_ventilation",
         },
       ],
       comfort_controls: [
         {
-          name: "Przednia szyba",
+          name: "",
           entity: "switch.chery_connect_windshield_defrost",
           icon: "mdi:car-defrost-front",
           position: "front",
           location: "front-glass",
         },
         {
-          name: "Odparowanie szyby",
+          name: "",
           entity: "switch.chery_connect_windshield_defog",
           icon: "mdi:car-defrost-front",
           position: "front",
           location: "front-defog",
         },
         {
-          name: "Kierownica",
+          name: "",
           entity: "switch.chery_connect_steering_wheel_heating",
           icon: "mdi:steering",
           position: "front",
           location: "steering",
         },
         {
-          name: "Tylna szyba",
+          name: "",
           entity: "switch.chery_connect_rear_window_heating",
           icon: "mdi:car-defrost-rear",
           position: "rear",
@@ -87,7 +95,7 @@ class OmodaTemperatureCard extends HTMLElement {
     return `<button class="seat-control ${active ? "active" : ""} ${active && heating ? "heating" : ""} ${active && cooling ? "cooling" : ""}" type="button"
       data-seat="${this._escape(entityId)}" aria-label="${this._escape(label)}"
       title="${this._escape(label)}" ${unavailable ? "disabled" : ""}>
-      <ha-icon icon="${icon}"></ha-icon><span>${active ? "Wł." : "Wył."}</span></button>`;
+      <ha-icon icon="${icon}"></ha-icon><span>${active ? this._text(this._hass, "on") : this._text(this._hass, "off")}</span></button>`;
   }
 
   _render(hass) {
@@ -103,16 +111,16 @@ class OmodaTemperatureCard extends HTMLElement {
       ? Number(attributes.target_temp_step) : 0.5;
     const isOn = climateAvailable && climate.state !== "off";
     const heatingMode = isOn && ["heat", "heat_cool", "auto"].includes(climate.state);
-    const climateStatus = !climate ? "Brak klimatyzacji"
-      : (climateAvailable ? (isOn ? "Włączona" : "Wyłączona") : "Niedostępna");
+    const climateStatus = !climate ? this._text(hass, "no_climate")
+      : (climateAvailable ? (isOn ? this._text(hass, "climate_on") : this._text(hass, "climate_off")) : this._text(hass, "unavailable"));
     const presets = [
       {
-        name: "Całe chłodzenie",
+        name: this._text(hass, "cooling"),
         entity: "switch.chery_connect_cool_everything",
         icon: "mdi:snowflake",
       },
       {
-        name: "Całe ogrzewanie",
+        name: this._text(hass, "heating"),
         entity: "switch.chery_connect_heat_everything",
         icon: "mdi:heat-wave",
       },
@@ -128,19 +136,21 @@ class OmodaTemperatureCard extends HTMLElement {
         data-switch="${preset.entity}" aria-label="${preset.name}"
         ${unavailable ? "disabled" : ""}>
         <ha-icon icon="${preset.icon}"></ha-icon>
-        <span>${preset.name}</span><small>${active ? "Wł." : "Wył."}</small>
+        <span>${preset.name}</span><small>${active ? this._text(hass, "on") : this._text(hass, "off")}</small>
       </button>`;
     }).join("");
     const seats = Array.isArray(this.config.seats) ? this.config.seats : [];
     const seatPositions = ["driver", "passenger", "rear-left", "rear-right"];
     const seatMarkup = seats.map((seat, index) => {
       if (!seat || typeof seat !== "object") return "";
-      const heat = this._seatButton(seat.heating, "mdi:car-seat-heater", `Ogrzewanie: ${seat.name || "fotel"}`);
-      const ventilation = this._seatButton(
-        seat.ventilation, "mdi:car-seat-cooler", `Wentylacja: ${seat.name || "fotel"}`);
-      if (!heat && !ventilation) return "";
       const position = seatPositions.includes(seat.position) ? seat.position : seatPositions[index];
       if (!position) return "";
+      const seatNames = { driver: "driver", passenger: "passenger", "rear-left": "rear_left", "rear-right": "rear_right" };
+      const seatName = seat.name || this._text(hass, seatNames[position] || "seat");
+      const heat = this._seatButton(seat.heating, "mdi:car-seat-heater", `${this._text(hass, "heating_label")}: ${seatName}`);
+      const ventilation = this._seatButton(
+        seat.ventilation, "mdi:car-seat-cooler", `${this._text(hass, "ventilation")}: ${seatName}`);
+      if (!heat && !ventilation) return "";
       return `<div class="seat-overlay ${position}">
         <div class="seat-actions">${heat}${ventilation}</div>
       </div>`;
@@ -165,11 +175,11 @@ class OmodaTemperatureCard extends HTMLElement {
           || /heating|defrost|defog|heat/i.test(control.entity);
         return `<div class="control-overlay ${location}">
           <button class="comfort-control ${active ? "active" : ""} ${active && heating ? "heating" : ""}" type="button"
-            data-switch="${this._escape(control.entity)}" aria-label="${this._escape(control.name || "Komfort")}"
-            title="${this._escape(control.name || "Komfort")}" ${unavailable ? "disabled" : ""}>
+            data-switch="${this._escape(control.entity)}"             aria-label="${this._escape(control.name || this._text(hass, "comfort_fallback"))}"
+            title="${this._escape(control.name || this._text(hass, "comfort_fallback"))}" ${unavailable ? "disabled" : ""}>
             <ha-icon icon="${this._escape(control.icon || "mdi:car")}"></ha-icon>
-            ${steering ? "" : `<span>${this._escape(control.name || "Komfort")}</span>`}
-            <small>${unknown ? "?" : (active ? "Wł." : "Wył.")}</small></button>
+            ${steering ? "" : `<span>${this._escape(control.name || this._text(hass, location === "front-glass" ? "windshield" : location === "front-defog" ? "defog" : location === "steering" ? "steering" : "rear_glass"))}</span>`}
+            <small>${unknown ? "?" : (active ? this._text(hass, "on") : this._text(hass, "off"))}</small></button>
         </div>`;
       }).join("");
     const frontComfortMarkup = renderComfortControls("front");
@@ -178,33 +188,33 @@ class OmodaTemperatureCard extends HTMLElement {
     this.content.innerHTML = `
       <div class="app">
         <header class="header">
-          <div><h1>${this._escape(this.config.title)}</h1></div>
+          <div><h1>${this._escape(this.config.title || this._text(hass, "title"))}</h1></div>
           <div class="status ${isOn ? "on" : ""} ${heatingMode ? "heating" : ""}">
             <span class="dot"></span>${climateStatus}
           </div>
         </header>
-        ${presetMarkup ? `<section class="preset-controls" aria-label="Presety klimatyzacji">
+        ${presetMarkup ? `<section class="preset-controls" aria-label="${this._escape(this._text(hass, "presets"))}">
           ${presetMarkup}
         </section>` : ""}
         ${climate ? `
           <section class="temperature">
-            <div class="temp-label"><ha-icon icon="mdi:thermometer"></ha-icon> Temperatura docelowa</div>
+            <div class="temp-label"><ha-icon icon="mdi:thermometer"></ha-icon> ${this._escape(this._text(hass, "target"))}</div>
             <div class="temp-adjust">
-              <button type="button" class="adjust" data-action="down" aria-label="Zmniejsz temperaturę"
+              <button type="button" class="adjust" data-action="down" aria-label="${this._escape(this._text(hass, "decrease"))}"
                 ${climateAvailable ? "" : "disabled"}>−</button>
               <div class="reading">${target.toFixed(1)}<span>°C</span></div>
-              <button type="button" class="adjust" data-action="up" aria-label="Zwiększ temperaturę"
+              <button type="button" class="adjust" data-action="up" aria-label="${this._escape(this._text(hass, "increase"))}"
                 ${climateAvailable ? "" : "disabled"}>+</button>
             </div>
             <button type="button" class="power ${isOn ? "power-on" : ""} ${heatingMode ? "heating" : ""}" data-action="power"
               ${climateAvailable ? "" : "disabled"}>
-              <ha-icon icon="mdi:power"></ha-icon>${isOn ? "Wyłącz klimatyzację" : "Włącz klimatyzację"}
+              <ha-icon icon="mdi:power"></ha-icon>${isOn ? this._escape(this._text(hass, "power_on")) : this._escape(this._text(hass, "power_off"))}
             </button>
           </section>
-        ` : `<div class="empty">Nie znaleziono encji klimatyzacji. Ustaw <code>climate_entity</code> w konfiguracji karty.</div>`}
-        <section class="cabin-map" aria-label="Sterowanie komfortem w kabinie">
+        ` : `<div class="empty">${this._escape(this._text(hass, "empty"))}</div>`}
+        <section class="cabin-map" aria-label="${this._escape(this._text(hass, "comfort"))}">
           <img class="cabin-image" src="/chery_connect_card/omoda-temperature-cabin.png"
-            alt="Widok kabiny samochodu z góry">
+            alt="${this._escape(this._text(hass, "cabin"))}">
           ${frontComfortMarkup}
           ${seatMarkup}
           ${rearComfortMarkup}
@@ -221,7 +231,7 @@ class OmodaTemperatureCard extends HTMLElement {
   _showError(error) {
     const message = error && error.message ? error.message : String(error);
     const target = this.content.querySelector(".error");
-    target.textContent = `Nie udało się wykonać polecenia: ${message}`;
+    target.textContent = `${this._text(this._hass, "command_error")}: ${message}`;
     target.hidden = false;
   }
 
@@ -386,8 +396,8 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "omoda-temperature-card")) {
   window.customCards.push({
     type: "omoda-temperature-card",
-    name: "OMODA Temperatura",
+    name: "OMODA Temperature",
     preview: true,
-    description: "Widok temperatury i komfortu foteli inspirowany aplikacją OMODA.",
+    description: "Climate and seat comfort controls inspired by the OMODA app.",
   });
 }
