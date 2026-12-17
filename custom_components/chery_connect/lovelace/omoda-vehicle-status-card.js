@@ -221,6 +221,9 @@ class OmodaVehicleStatusCard extends HTMLElement {
         tailgate_moving: "binary_sensor.chery_connect_tailgate_moving",
         lock: "lock.chery_connect_lock",
         alarm: "switch.chery_connect_alarm",
+        charging_cable: "binary_sensor.chery_connect_charging_cable",
+        charging_status: "sensor.chery_connect_charging_status",
+        charging_fast_port: "sensor.chery_connect_fast_charging_port",
       },
     }, config || {});
     this.config.entities = Object.assign({
@@ -239,6 +242,9 @@ class OmodaVehicleStatusCard extends HTMLElement {
       tailgate_moving: "binary_sensor.chery_connect_tailgate_moving",
       lock: "lock.chery_connect_lock",
       alarm: "switch.chery_connect_alarm",
+      charging_cable: "binary_sensor.chery_connect_charging_cable",
+      charging_status: "sensor.chery_connect_charging_status",
+      charging_fast_port: "sensor.chery_connect_fast_charging_port",
     }, this.config.entities || {});
     if (!this._svgPrefix) {
       OmodaVehicleStatusCard._nextId = (OmodaVehicleStatusCard._nextId || 0) + 1;
@@ -291,6 +297,43 @@ class OmodaVehicleStatusCard extends HTMLElement {
     return state && state.state === "unknown";
   }
 
+  _isCharging(hass) {
+    const status = this._state(hass, "charging_status");
+    if (status && !["unknown", "unavailable"].includes(status.state)) {
+      const raw = String(status.state).trim().toLowerCase();
+      const numeric = raw.match(/^([0-9]+(?:\.0+)?)$/);
+      if (numeric && Number(numeric[1]) === 1) return true;
+      return [
+        "charging",
+        "in charging",
+        "in ricarica",
+        "in carica",
+        "ricarica in corso",
+        "ładuje",
+        "laduje",
+      ].includes(raw);
+    }
+    return false;
+  }
+
+  _chargingType(hass) {
+    const port = this._state(hass, "charging_fast_port");
+    if (!port || ["unknown", "unavailable"].includes(port.state)) return "?";
+    const raw = String(port.state).trim().toLowerCase();
+    const numeric = raw.match(/^([0-9]+(?:\.0+)?)$/);
+    if (numeric) {
+      const code = Number(numeric[1]);
+      if (code === 0) return "AC";
+      if (code === 1 || code === 2) return "DC";
+      return "?";
+    }
+    if (["off", "disconnected"].includes(raw)
+        || /scollegat|odłącz|not connected/.test(raw)) return "AC";
+    if (["on", "connected"].includes(raw)
+        || /collegat|podłącz/.test(raw)) return "DC";
+    return "?";
+  }
+
   _label(hass, key, state) {
     if (!state || ["unknown", "unavailable"].includes(state.state)) return this._text(hass, "missing");
     if (key === "alarm") {
@@ -322,6 +365,8 @@ class OmodaVehicleStatusCard extends HTMLElement {
       ? state && state.state === "unlocked"
       : item.key === "alarm"
         ? state && state.state === "off"
+      : item.key === "charging_status"
+        ? this._isCharging(hass)
       : item.key === "sunroof_blind"
         ? this._isOpen(state)
         : this._isOpen(state);
@@ -376,6 +421,8 @@ class OmodaVehicleStatusCard extends HTMLElement {
           { key: "tailgate_moving", label: this._text(hass, "tailgate_moving") },
           { key: "lock", label: this._text(hass, "lock") },
           { key: "alarm", label: this._text(hass, "alarm") },
+          { key: "charging_cable", label: this._text(hass, "charging_cable") },
+          { key: "charging_status", label: this._text(hass, "charging_status") },
         ],
       },
     ];
@@ -383,6 +430,7 @@ class OmodaVehicleStatusCard extends HTMLElement {
       const state = this._state(hass, item.key);
       if (item.key === "lock") return state && state.state === "unlocked";
       if (item.key === "alarm") return state && state.state === "off";
+      if (item.key === "charging_status") return this._isCharging(hass);
       return this._isOpen(state);
     };
     const visibleGroups = groups
@@ -500,6 +548,22 @@ class OmodaVehicleStatusCard extends HTMLElement {
     if (trunkOpenLid) {
       trunkOpenLid.setAttribute("opacity", trunkOpen ? "1" : "0");
       trunkOpenLid.style.display = trunkOpen ? "inline" : "none";
+    }
+    const chargingCable = this.svg.querySelector(`#${this._svgPrefix}charging_cable_assembly`);
+    const cablePlugged = this._isOpen(this._state(hass, "charging_cable"));
+    const charging = this._isCharging(hass);
+    if (chargingCable) {
+      chargingCable.setAttribute("opacity", cablePlugged ? "1" : "0");
+      chargingCable.style.display = cablePlugged ? "inline" : "none";
+      const cableColor = charging ? "#ef4444" : "#38bdf8";
+      chargingCable.querySelectorAll("[data-charging-cable]").forEach((part) => {
+        part.setAttribute("stroke", cableColor);
+        if (part.hasAttribute("data-cable-fill")) part.setAttribute("fill", cableColor);
+      });
+      const chargingGlow = chargingCable.querySelector("#" + this._svgPrefix + "charging_cable_glow");
+      if (chargingGlow) chargingGlow.setAttribute("opacity", charging ? "0.42" : "0");
+      const chargingType = chargingCable.querySelector("#" + this._svgPrefix + "charging_type_label");
+      if (chargingType) chargingType.textContent = cablePlugged ? this._chargingType(hass) : "";
     }
   }
 
