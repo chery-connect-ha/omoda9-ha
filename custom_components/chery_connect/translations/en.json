@@ -216,7 +216,13 @@
         "data": {
           "poll_normal_min": "Update interval when parked (minutes, 0 = off)",
           "poll_charging_min": "Update interval while plugged in (minutes, 0 = off)",
+          "probe_telemetry_log": "Save diagnostic probe telemetry",
+          "probe_telemetry_hours": "Diagnostic telemetry duration (hours)",
           "vehicle_name": "Vehicle name (leave empty to use the name detected from the car)"
+        },
+        "data_description": {
+          "probe_telemetry_log": "Temporarily writes a redacted JSONL probe log to /config/chery_probe.jsonl. GPS coordinates and secrets are removed. The file is limited to 2 MB.",
+          "probe_telemetry_hours": "The diagnostic log stops automatically after 1 to 168 hours."
         }
       }
     }

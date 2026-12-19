@@ -216,7 +216,13 @@
         "data": {
           "poll_normal_min": "Intervallo di aggiornamento da parcheggiata (minuti, 0 = off)",
           "poll_charging_min": "Intervallo di aggiornamento alla colonnina (minuti, 0 = off)",
+          "probe_telemetry_log": "Salva la telemetria diagnostica della sonda",
+          "probe_telemetry_hours": "Durata del log diagnostico (ore)",
           "vehicle_name": "Nome del veicolo (vuoto = usa quello rilevato dall'auto)"
+        },
+        "data_description": {
+          "probe_telemetry_log": "Salva temporaneamente un log JSONL con i dati sensibili oscurati in /config/chery_probe.jsonl. Le coordinate GPS e i segreti vengono rimossi. Il file è limitato a 2 MB.",
+          "probe_telemetry_hours": "Il log diagnostico si interrompe automaticamente dopo 1–168 ore."
         }
       }
     }

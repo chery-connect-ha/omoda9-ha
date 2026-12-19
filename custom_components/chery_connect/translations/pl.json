@@ -216,7 +216,13 @@
         "data": {
           "poll_normal_min": "Interwał aktualizacji podczas postoju (minuty, 0 = wyłączone)",
           "poll_charging_min": "Interwał aktualizacji podczas ładowania (minuty, 0 = wyłączone)",
+          "probe_telemetry_log": "Zapisuj diagnostyczne dane sondy",
+          "probe_telemetry_hours": "Czas zapisu diagnostyki (godziny)",
           "vehicle_name": "Nazwa pojazdu (pozostaw puste, aby użyć nazwy wykrytej przez samochód)"
+        },
+        "data_description": {
+          "probe_telemetry_log": "Tymczasowo zapisuje zredagowany log JSONL w /config/chery_probe.jsonl. Współrzędne GPS i sekrety są usuwane. Plik jest ograniczony do 2 MB.",
+          "probe_telemetry_hours": "Zapis diagnostyczny wyłączy się automatycznie po 1–168 godzinach."
         }
       }
     }
