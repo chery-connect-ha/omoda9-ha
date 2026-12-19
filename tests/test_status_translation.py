@@ -34,6 +34,26 @@ def test_leaves_italian_unchanged():
 
 
 @pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("Non in ricarica", "Nie ładuje się"),
+        ("In ricarica", "Ładuje się"),
+        ("In esecuzione", "W trakcie realizacji"),
+        ("Collegata (ricarica rapida)", "Podłączone (szybkie ładowanie)"),
+        ("Bloccata", "Zablokowany"),
+        ("Sbloccata", "Odblokowany"),
+        (
+            "L'auto non si è accesa in tempo — riprova, o si aggiornerà al prossimo viaggio",
+            "Samochód nie wybudził się na czas — spróbuj ponownie albo dane "
+            "zaktualizują się podczas następnej jazdy",
+        ),
+    ],
+)
+def test_polish_entity_states_describe_status_not_an_action(source, expected):
+    assert translate_status(source, "pl-PL") == expected
+
+
+@pytest.mark.parametrize(
     ("language", "expected"),
     [
         (
