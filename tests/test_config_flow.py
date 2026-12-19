@@ -13,6 +13,7 @@ from homeassistant import config_entries, data_entry_flow
 import fixtures as FX
 from custom_components.chery_connect.const import (
     CONF_EMAIL, CONF_PIN, CONF_VIN, CONF_PHONE, CONF_AREA_CODE, DOMAIN,
+    CONF_PROBE_TELEMETRY_LOG, CONF_PROBE_TELEMETRY_HOURS, CONF_PROBE_TELEMETRY_UNTIL,
 )
 
 
@@ -32,6 +33,27 @@ def flusso_ok(monkeypatch):
 
 DATI_UTENTE = {CONF_EMAIL: FX.EMAIL, CONF_PIN: FX.PIN}
 DATI_TELEFONO = {CONF_PHONE: FX.PHONE, CONF_AREA_CODE: FX.AREA_CODE, CONF_PIN: FX.PIN}
+
+
+async def test_opzioni_attivano_log_temporaneo_senza_errore(hass, config_entry):
+    """Salvare il flag imposta la scadenza invece di fallire nel config flow."""
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["step_id"] == "init"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "poll_normal_min": 60,
+            "poll_charging_min": 30,
+            CONF_PROBE_TELEMETRY_LOG: True,
+            CONF_PROBE_TELEMETRY_HOURS: 24,
+            "vehicle_name": "",
+        },
+    )
+
+    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_PROBE_TELEMETRY_LOG] is True
+    assert result["data"][CONF_PROBE_TELEMETRY_UNTIL] > 0
 
 
 async def _scegli_email(hass, result):

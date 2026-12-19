@@ -330,6 +330,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # veniva mai registrato: verificato su 5 riavvii consecutivi, nel file diagnostico
     # restava un buco proprio nel momento più interessante.
     await coordinator.async_setup_diag()
+    await coordinator.async_setup_telemetry_log()
 
     # stato sessione iniziale + avvio connessione MQTT all'auto
     await coordinator.async_check_session()

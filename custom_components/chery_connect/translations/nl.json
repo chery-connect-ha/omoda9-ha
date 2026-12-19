@@ -172,7 +172,13 @@
         "data": {
           "poll_normal_min": "Update-interval wanneer geparkeerd (minuten, 0 = uit)",
           "poll_charging_min": "Update-interval tijdens opladen (minuten, 0 = uit)",
+          "probe_telemetry_log": "Diagnostische sondegegevens opslaan",
+          "probe_telemetry_hours": "Duur van diagnostische logging (uren)",
           "vehicle_name": "Voertuignaam (laat leeg om de naam te gebruiken die door de auto is gedetecteerd)"
+        },
+        "data_description": {
+          "probe_telemetry_log": "Slaat tijdelijk een opgeschoond JSONL-logbestand op in /config/chery_probe.jsonl. GPS-coördinaten en geheimen worden verwijderd. Het bestand is maximaal 2 MB groot.",
+          "probe_telemetry_hours": "De diagnostische logging stopt automatisch na 1–168 uur."
         }
       }
     }
