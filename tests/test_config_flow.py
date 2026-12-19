@@ -40,20 +40,26 @@ async def test_opzioni_attivano_log_temporaneo_senza_errore(hass, config_entry):
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert result["step_id"] == "init"
 
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {
-            "poll_normal_min": 60,
-            "poll_charging_min": 30,
-            CONF_PROBE_TELEMETRY_LOG: True,
-            CONF_PROBE_TELEMETRY_HOURS: 24,
-            "vehicle_name": "",
-        },
-    )
+    try:
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {
+                "poll_normal_min": 60,
+                "poll_charging_min": 30,
+                CONF_PROBE_TELEMETRY_LOG: True,
+                CONF_PROBE_TELEMETRY_HOURS: 24,
+                "vehicle_name": "",
+            },
+        )
 
-    assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
-    assert result["data"][CONF_PROBE_TELEMETRY_LOG] is True
-    assert result["data"][CONF_PROBE_TELEMETRY_UNTIL] > 0
+        assert result["type"] is data_entry_flow.FlowResultType.CREATE_ENTRY
+        assert result["data"][CONF_PROBE_TELEMETRY_LOG] is True
+        assert result["data"][CONF_PROBE_TELEMETRY_UNTIL] > 0
+    finally:
+        await hass.async_block_till_done()
+        if getattr(config_entry.state, "recoverable", False):
+            await hass.config_entries.async_unload(config_entry.entry_id)
+            await hass.async_block_till_done()
 
 
 async def _scegli_email(hass, result):
