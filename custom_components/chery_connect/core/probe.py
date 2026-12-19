@@ -121,21 +121,31 @@ def probe_once(ctx, publish, force=False, on_data=None):
             if got and isinstance(payload, dict):
                 data.update(payload)
         rich = _rich(data)
+        got_data = got1 or got2 or got3
+        online_status = data.get("onlineStatus")
+        if online_status is None:
+            online = got1 or got2 or got3
+        else:
+            online = str(online_status).strip().lower() in {"1", "true", "yes", "online"}
         _log(ctx, {"event": "probe", "ok": True, "realtime_code": c1, "location_code": c2,
               "travel_code": c3, "got_realtime": got1, "got_location": got2, "got_travel": got3,
               "rich": rich, "data": data or None,
               "travel_data": j3.get("data") if got3 else None})
 
-        got1 = got1 or got3   # se travelQuery porta dati ad auto sveglia, vale come "live"
-        if (got1 or got2) and on_data and data:
+        if online and on_data and data:
             try:
                 on_data(data)
             except Exception as e:
                 publish(f"⚠️ Sonda: errore pubblicazione dati ({type(e).__name__})")
 
-        if got1 or got2:
+        if online:
             publish("🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia!")
-            return {"ok": True, "online": True, "got_data": True,
+            return {"ok": True, "online": True, "got_data": got_data,
+                    "codes": [c1, c2, c3], "rich": rich}
+
+        if got_data:
+            publish("🟡 Sonda: il cloud ha restituito dati, ma l'auto risulta offline")
+            return {"ok": True, "online": False, "got_data": True,
                     "codes": [c1, c2, c3], "rich": rich}
 
         publish(f"🟡 Sonda: ancora niente posizione ad auto sveglia "

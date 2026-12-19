@@ -156,6 +156,7 @@
   "🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia!": "🟢🛰️ UDAŁO SIĘ: otrzymano bieżące dane z wybudzonego samochodu!",
   "🟢🛰️ Sonda: dati ricevuti ad auto sveglia": "🟢🛰️ Sonda: otrzymano dane z wybudzonego samochodu",
   "🟡 Sonda: ancora niente posizione ad auto sveglia": "🟡 Sonda: nadal brak pozycji wybudzonego samochodu",
+  "🟡 Sonda: il cloud ha restituito dati, ma l'auto risulta offline": "🟡 Sonda: chmura zwróciła dane, ale samochód jest offline",
   "Confermato: serve un altro passo": "Potwierdzono: potrzebny jest jeszcze jeden krok",
   "⚠️ Sonda errore:": "⚠️ Błąd sondy:",
   "⏳ Sveglia già in corso, attendi…": "⏳ Trwa już wybudzanie — poczekaj…",

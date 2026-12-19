@@ -357,9 +357,9 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # realtime è VERA → rileggiamo a raffica per catturare odometro/SOC che salgono, poi
         # smettiamo da soli quando si rispegne. Zero comandi all'auto (vedi HV_ON_POLL_* in const).
         self._hv_poll_count = 0       # letture ravvicinate fatte nella finestra HV-on (cap HV_ON_POLL_MAX)
-        # [2.0] esito dell'ULTIMA sonda realtime: True = auto raggiungibile dal cloud
-        # (000000, c'è un frame), False = offline (A07900), None = sconosciuto. Usato dal
-        # ciclo di poll per svegliare SOLO quando serve (auto che dorme davvero).
+        # [2.0] esito dell'ULTIMA sonda: True quando `onlineStatus` dichiara l'auto online
+        # (o, se il campo manca, quando arriva un payload); uno snapshot con `onlineStatus=0`
+        # non basta. Usato dal ciclo di poll per decidere se tentare il risveglio.
         self._online: bool | None = None
         # interruttore "Aggiornamento automatico" (switch): SPENTO di default — il poll
         # sveglia l'auto, quindi parte solo se l'utente lo accende esplicitamente. La
@@ -804,11 +804,9 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
     async def _do_poll_cycle(self) -> None:
         """Un ciclo di poll. [2.0] SVEGLIA CONDIZIONALE: prima una lettura realtime di SOLA
-        LETTURA; se l'auto risulta ONLINE (il cloud ha un frame, A07900 assente) i sensori sono
-        già aggiornati e NON si sveglia — l'auto resta raggiungibile per ore, e a riposo la
-        sveglia aggiornerebbe solo il GPS, non batteria/odometro (servirebbe l'alta tensione).
-        Si sveglia (vehicleLocation/1301) SOLO se la sonda la trova offline, per ri-portarla
-        online. Risparmia 12V e riduce la contesa con l'app ufficiale."""
+        LETTURA; se `onlineStatus` indica che l'auto è online, non viene svegliata. Un payload
+        REST con `onlineStatus=0` può essere uno snapshot stantio e non prova che l'auto sia
+        raggiungibile. Si invia Localizza solo quando la sonda non la considera online."""
         plugged = self._is_plugged()
         _LOGGER.debug("[poll] ciclo: prima lettura realtime read-only (plugged=%s)", plugged)
         try:
@@ -820,6 +818,9 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             return
         # auto offline (A07900) → una sveglia + rilettura per riportarla online
         _LOGGER.debug("[poll] auto offline: sveglio (localizza) e rileggo")
+        with self._state_lock:
+            last_message_before_wake = self._last_msg_ts
+        self._log_automatic_wake("requested")
         # sveglia CONDIVISA: se la macro comfort ne ha già una in volo si aspetta quella,
         # invece di spedirne una seconda che si prenderebbe un A00082 (vedi il metodo).
         await self.async_assicura_sveglia()
@@ -828,6 +829,49 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             await self.async_probe(force=True)
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("[poll] lettura realtime fallita: %s", err)
+        with self._state_lock:
+            wake_confirmed = self._last_msg_ts > last_message_before_wake
+        self._log_automatic_wake("confirmed" if wake_confirmed else "unconfirmed")
+
+    def _log_automatic_wake(self, result: str) -> None:
+        """Aggiunge alla Logbook un tentativo automatico e l'eventuale conferma MQTT."""
+        from homeassistant.components.logbook import async_log_entry
+        from homeassistant.helpers import entity_registry as er
+
+        language = (getattr(self.hass.config, "language", None) or "en").split("-", 1)[0]
+        messages = {
+            "pl": {
+                "requested": "Automatyczne odświeżanie: auto nie odpowiada. Rozpoczęto próbę wybudzenia (Lokalizuj).",
+                "confirmed": "Po próbie wybudzenia odebrano nową wiadomość MQTT od auta.",
+                "unconfirmed": "Po próbie wybudzenia nie odebrano nowej wiadomości MQTT od auta.",
+            },
+            "en": {
+                "requested": "Automatic update: vehicle did not respond. A wake-up attempt was started (Locate).",
+                "confirmed": "A new MQTT message was received from the vehicle after the wake-up attempt.",
+                "unconfirmed": "No new MQTT message was received from the vehicle after the wake-up attempt.",
+            },
+            "it": {
+                "requested": "Aggiornamento automatico: l'auto non risponde. Avviato un tentativo di risveglio (Localizza).",
+                "confirmed": "Ricevuto un nuovo messaggio MQTT dall'auto dopo il tentativo di risveglio.",
+                "unconfirmed": "Nessun nuovo messaggio MQTT ricevuto dall'auto dopo il tentativo di risveglio.",
+            },
+            "nl": {
+                "requested": "Automatische update: de auto reageerde niet. Een poging om de auto te wekken is gestart (Lokaliseren).",
+                "confirmed": "Na de wekpoging is een nieuw MQTT-bericht van de auto ontvangen.",
+                "unconfirmed": "Na de wekpoging is geen nieuw MQTT-bericht van de auto ontvangen.",
+            },
+        }
+        registry = er.async_get(self.hass)
+        entity_id = registry.async_get_entity_id(
+            "switch", DOMAIN, f"{self.vin}_polling_auto"
+        )
+        async_log_entry(
+            self.hass,
+            self.vehicle_name or "Chery Connect",
+            messages.get(language, messages["en"])[result],
+            domain=DOMAIN,
+            entity_id=entity_id,
+        )
 
     def _connect_car(self) -> None:
         # import qui (executor): a livello modulo causa un blocking-call warning nel loop.
