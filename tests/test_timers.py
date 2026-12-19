@@ -12,6 +12,8 @@ meccanismo (registro unico degli unsub) e restare verificabile.
 """
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from custom_components.chery_connect.timers import DRIVE_WATCH, HV_POLL, POLL
@@ -129,6 +131,45 @@ async def test_unload_smonta_tutto(hass, integrazione_avviata):
     assert integrazione_avviata.entry_id not in hass.data.get(DOMAIN, {})
     assert _timer_armati(coord) == set(), _timer_armati(coord)
     assert coord._timers.closing is True
+
+
+async def test_poll_automatic_wake_is_written_to_logbook(hass, coord, monkeypatch):
+    """Logbook records both the automatic attempt and an MQTT response after it."""
+    from homeassistant.components.logbook import (
+        EVENT_LOGBOOK_ENTRY,
+        LOGBOOK_ENTRY_ENTITY_ID,
+        LOGBOOK_ENTRY_MESSAGE,
+    )
+    from custom_components.chery_connect import coordinator as coordinator_module
+
+    events = []
+    hass.bus.async_listen(EVENT_LOGBOOK_ENTRY, lambda event: events.append(event.data))
+    probes = 0
+    coord._online = False
+    coord._last_msg_ts = 0
+
+    async def probe(force=False):
+        nonlocal probes
+        probes += 1
+        if probes == 2:
+            with coord._state_lock:
+                coord._last_msg_ts = time.time()
+            coord._online = True
+
+    async def wake():
+        return None
+
+    monkeypatch.setattr(coord, "async_probe", probe)
+    monkeypatch.setattr(coord, "async_assicura_sveglia", wake)
+    monkeypatch.setattr(coordinator_module, "POLL_WAKE_WAIT", 0)
+
+    await coord._do_poll_cycle()
+    await hass.async_block_till_done()
+
+    assert len(events) == 2
+    assert "attempt" in events[0][LOGBOOK_ENTRY_MESSAGE].lower()
+    assert "mqtt" in events[1][LOGBOOK_ENTRY_MESSAGE].lower()
+    assert events[0][LOGBOOK_ENTRY_ENTITY_ID] == "switch.chery_connect_automatic_updates"
 
 
 # NB: la verifica «PIN ed email non finiscono nell'ambiente del processo» si è spostata

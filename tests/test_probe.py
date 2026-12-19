@@ -91,6 +91,27 @@ def test_la_sonda_usa_il_monitor_diagnostico_invece_di_scrivere_in_silenzio(core
     assert eventi[-1][0] == "probe"
 
 
+def test_online_status_zero_rende_offline_anche_con_payload(core, cloud):
+    """Un payload REST con onlineStatus=0 è uno snapshot, non prova che l'auto sia sveglia."""
+    probe = core["probe"]
+    ctx = _ctx()
+    cloud.on("/asr/manager/realtime", {
+        "code": "000000",
+        "data": {"onlineStatus": "0", "odometer": "9124"},
+    })
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "A07900"})
+    ricevuti: dict = {}
+
+    result = probe.probe_once(
+        ctx, lambda _message: None, force=True, on_data=ricevuti.update
+    )
+
+    assert result["got_data"] is True
+    assert result["online"] is False
+    assert ricevuti == {}
+
+
 def _ctx():
     from custom_components.chery_connect.core.context import CoreCtx
     return CoreCtx(vin=FX.VIN, tuserid=FX.TUSERID, pin=FX.PIN, email=FX.EMAIL,
