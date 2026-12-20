@@ -427,7 +427,7 @@ def test_la_coda_non_sfonda_il_limite_dello_stato(core):
     assert commands._coda_saltati(["backDefrosting"], 250) == ""
     coda = commands._coda_saltati(["backDefrosting"], 100)
     assert coda and 100 + len(coda) <= 255
-    assert "skipped" in coda        # bilingue: HACS mostra lo stesso testo a tutti
+    assert "saltate" in coda
 
 
 def test_nomi_saltati_sono_leggibili(core):
@@ -497,7 +497,7 @@ def test_send_ricompone_la_macro_freddo(core, cloud, ctx):
     assert any("salto" in m for m in avvisi), f"i due posteriori non sono dichiarati: {avvisi}"
     assert not any("non autorizza affatto" in m for m in avvisi + detti), (
         f"verdetto rimasto su un endpoint che ora è consentito: {avvisi + detti}")
-    assert "saltate" in esito and "skipped" in esito
+    assert "saltate" in esito
 
 
 @pytest.mark.parametrize("caps,atteso", [
@@ -540,7 +540,7 @@ def test_send_pota_davvero_il_corpo(core, cloud, ctx):
     inviato = cloud.calls_to("/asc/vehicleControl/")[0]["body"]
     assert "backDefrosting" not in inviato
     assert inviato["mSeatHeating"] == "3"        # il resto della macro parte comunque
-    assert "saltate" in esito and "skipped" in esito
+    assert "saltate" in esito
 
 
 def test_send_sull_omoda9_resta_identico(core, cloud, ctx):

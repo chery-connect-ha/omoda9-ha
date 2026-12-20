@@ -18,6 +18,8 @@ l'autorità del «letto dall'auto», che è il modo peggiore di sbagliare.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 
@@ -42,6 +44,7 @@ def sensore(core):
     class CoordFinto:
         data: dict = {}
         config_entry = None
+        hass = SimpleNamespace(config=SimpleNamespace(language="it-IT"))
 
     s = Omoda9DeparturePlan.__new__(Omoda9DeparturePlan)
     s.coordinator = CoordFinto()

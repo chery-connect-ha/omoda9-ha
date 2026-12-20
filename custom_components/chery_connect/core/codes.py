@@ -27,13 +27,10 @@ CODE_MEANING = {
     # strumentale — nessun log, nessuna cattura: sono note in prosa scritte allora. Trattarla
     # come non attestata finché non la si rimisura.
     # Il testo dice esplicitamente «non è il PIN» perché è lì che l'utente va a cercare.
-    # ⚠️ BILINGUE e CORTO di proposito: questo testo finisce nello stato di
-    # `sensor.chery_connect_command_result`, e uno stato HA non può superare i 255 caratteri:
-    # oltre quel limite l'entità si rompe. Budget reale: 203 char (il prefisso col nome
-    # comando più lungo ne occupa 52). Le traduzioni di `translations/` non arrivano qui:
-    # lo stato è una stringa libera composta a runtime, non una chiave tradotta.
-    "A00084": ("funzione non autorizzata su questa auto 🚫 (non è il PIN) · "
-               "not authorised on this vehicle (this is not your PIN)"),
+    # Il testo finisce nello stato di `sensor.chery_connect_command_result`. La
+    # localizzazione avviene in status_translation.py; mantenerlo monolingue evita di
+    # duplicare lo stesso significato nella lingua selezionata.
+    "A00084": "funzione non autorizzata su questa auto 🚫 (non è il PIN)",
     "A00089": "taskId non valido ❌ (serve un taskId benedetto da checkPassword)",
     "A00546": "taskId non valido ❌ (scene errato in checkPassword)",
     "A00567": "parametri checkPassword incompleti ❌",
