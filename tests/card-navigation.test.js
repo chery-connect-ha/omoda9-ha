@@ -319,7 +319,7 @@ test("quick climate button toggles hvac mode without opening more-info", async (
     target: { closest: (selector) => selector === "button" ? button : null },
   });
 
-  assert.deepEqual(calls, [[
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[
     "climate",
     "set_hvac_mode",
     { entity_id: "climate.chery_connect_climate", hvac_mode: "off" },
@@ -349,7 +349,7 @@ test("temperature step buttons set the climate target by its configured step", a
     target: { closest: (selector) => selector === "button" ? button : null },
   });
 
-  assert.deepEqual(calls, [[
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [[
     "climate",
     "set_temperature",
     { entity_id: "climate.chery_connect_climate", temperature: 22 },

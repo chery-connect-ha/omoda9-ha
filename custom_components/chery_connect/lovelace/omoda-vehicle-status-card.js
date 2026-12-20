@@ -495,7 +495,8 @@ class OmodaVehicleStatusCard extends HTMLElement {
             const groupDescription = activeCount
               ? `${activeCount} ${this._text(hass, "summary_open")}`
               : groupHealthy ? this._text(hass, "summary_closed") : this._text(hass, "summary_waiting");
-            return `<details class="status-group" data-group="${group.id}" ${expandedGroups.has(group.id) ? "open" : ""}>
+            const openAttr = expandedGroups.has(group.id) ? " open" : "";
+            return `<details class="status-group" data-group="${group.id}"${openAttr}>
             <summary class="group-heading">
               <span class="group-title">${this._escape(group.title)}</span>
               <span class="group-status ${activeCount ? "warning" : groupHealthy ? "okay" : "missing"}"
