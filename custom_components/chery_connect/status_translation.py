@@ -16,13 +16,13 @@ def _messages(language: str) -> dict[str, str]:
 
 
 def translate_status(value, language: str | None):
-    """Translate known Italian phrases while preserving dynamic backend details."""
+    """Translate known Italian phrases, using English unless Italian or Polish."""
     if not isinstance(value, str) or not language:
         return value
-    lang = language.split("-", 1)[0].lower()
-    if lang not in {"pl", "en"}:
+    lang = language.split("-", 1)[0].split("_", 1)[0].lower()
+    if lang == "it":
         return value
-    messages = _messages(lang)
+    messages = _messages("pl" if lang == "pl" else "en")
     for source in sorted(messages, key=len, reverse=True):
         if len(source) <= 3:
             if value == source:
