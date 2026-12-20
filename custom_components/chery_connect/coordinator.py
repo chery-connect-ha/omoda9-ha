@@ -49,6 +49,7 @@ from .const import (
     CLIMA_MIN_DEFAULT, CLIMA_MAX_DEFAULT, CLIMA_STEP_DEFAULT,
     DEFAULTS, DIAG_SWITCH_FILE, NOTE_COMANDO_S, FIELDS_AS_RICH_ENTITY,
 )
+from .status_translation import translate_status
 from .timers import (
     TimerRegistry, GRUPPO_POLL,
     KEEPALIVE, POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, AWAKE,
@@ -131,9 +132,9 @@ SENSORS = [
     # — telemetria aggiuntiva (campi già inviati dall'auto nel 5A02) —
     {"key": "chargeGunState", "name": "Spina ricarica",  "comp": "binary_sensor", "dclass": "plug",    "kind": "onoff"},
     {"key": "engineState",    "name": "Motore",          "comp": "binary_sensor", "dclass": "running", "kind": "onoff", "icon": "mdi:engine"},
-    # sunroofMoveState = codice di FASE di movimento del tetto (valori 1/2/3/4/8, mai 0):
-    # non è un on/off pulito (non c'è un valore "fermo" noto) → sensore diagnostico raw.
-    {"key": "sunroofMoveState", "name": "Tetto · stato movimento", "comp": "sensor", "dclass": None, "kind": "value", "icon": "mdi:car-select", "diag": True},
+    # sunroofMoveState reports the sunroof movement phase (known codes: 1/2/3/4/8).
+    # It remains diagnostic because it is not a simple on/off state.
+    {"key": "sunroofMoveState", "name": "Tetto · stato movimento", "comp": "sensor", "dclass": None, "kind": "sunroof_movement", "icon": "mdi:car-select", "diag": True},
     # NB campi NON mappati di proposito (verificato su events.jsonl reali, 2026-06-21):
     #   rangeUnit / averageFuelUnit / tirePressureUnit valgono SEMPRE "1" = sono FLAG di
     #   unità di misura, NON il valore. L'auto non invia su questo canale il valore reale
@@ -349,6 +350,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # (→ nessun reload). Vedi `_async_options_updated` in __init__.py.
         self.applied_options = dict(opt)
         self._poll_busy = False       # evita sovrapposizioni tra cicli
+        self._charge_schedule_refresh_lock = asyncio.Lock()
         # follow-up "alta tensione accesa": quando l'HV è on (marcia/ricarica) la telemetria
         # realtime è VERA → rileggiamo a raffica per catturare odometro/SOC che salgono, poi
         # smettiamo da soli quando si rispegne. Zero comandi all'auto (vedi HV_ON_POLL_* in const).
@@ -397,7 +399,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                      # dice quanto è fresco il dato batteria/odometro mostrato. Vedi
                      # `_on_probe_data` per il perché non si usi il timestamp del cloud.
                      "car_data_ts": None,
-                     "realtime": None}
+                     "realtime": None, "charge_schedule": None}
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
         self._impronta_dati: str | None = None
@@ -908,6 +910,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
         patch.update({"fields": fields_copy, "fields_at": fields_at_copy,
                       "msg_fields": msg_fields, "awake": True})
+        if "chargeAppointPlans" in msg_fields:
+            patch["charge_schedule"] = None
         if is_confirmation:
             patch["cmd_status"] = self._esito_con_note(self._format_cmd_result(data))
             # [H2] il contatore è l'ancora della pausa di coda → si tocca sotto lock, perché
@@ -1061,6 +1065,16 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
     def _update(self, patch: dict) -> None:
         """Aggiorna self.data e notifica le entità (thread-safe dal thread paho)."""
+        language = getattr(self.hass.config, "language", None)
+        status_keys = {"cmd_status", "wake_status", "probe_status", "session_detail"}
+        translated = {}
+        for key, value in patch.items():
+            if key in status_keys:
+                value = translate_status(value, language)
+                if isinstance(value, str):
+                    value = value[:255]
+            translated[key] = value
+        patch = translated
         self.hass.loop.call_soon_threadsafe(self._apply_update, patch)
 
     def _apply_update(self, patch: dict) -> None:
@@ -1292,8 +1306,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             # it is, it reads as a failure ("HTTP 200 A00082 …") and the "command failed"
             # blueprint pushes it to the phone, seconds before the retry succeeds.
             if busy_will_retry and any(code in m for code in CMD.RETRYABLE_CODES):
-                m = ("Auto occupata con un altro comando: riprovo appena si libera ⏳ · "
-                     "Car busy with another command: retrying as soon as it is free")
+                m = "Auto occupata con un altro comando: riprovo appena si libera ⏳"
             msgs.append(m)
             _LOGGER.info("[cmd] %s", m)
             self._update({"cmd_status": m[:STATO_MAX]})
@@ -1533,6 +1546,26 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         if self._timers.closing:
             return
         self._arm_hv_followup()
+
+    async def async_refresh_charge_schedule(self) -> None:
+        """One explicit, read-only schedule query; it never wakes or commands the car."""
+        if self._charge_schedule_refresh_lock.locked():
+            return
+        async with self._charge_schedule_refresh_lock:
+            from .core.charge_schedule import query
+
+            try:
+                schedule = await self.hass.async_add_executor_job(query, self.ctx)
+            except Exception as err:
+                _LOGGER.warning("Scheduled charging refresh failed: %s", type(err).__name__)
+                raise HomeAssistantError(
+                    "Could not read the scheduled charging plan; check the integration log."
+                ) from err
+            self._update({"charge_schedule": schedule})
+
+    def invalidate_charge_schedule_query(self) -> None:
+        """Drop a cloud snapshot after a newer app/vehicle schedule change."""
+        self._update({"charge_schedule": None})
 
     def _probe(self, force: bool = False) -> None:
         from .core import probe as PROBE

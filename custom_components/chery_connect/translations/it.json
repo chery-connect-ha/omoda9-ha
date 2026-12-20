@@ -312,6 +312,9 @@
       "refresh_full_status": {
         "name": "Aggiorna stato completo"
       },
+      "refresh_charge_schedule": {
+        "name": "Aggiorna piano di ricarica"
+      },
       "alarm_off": {
         "name": "Antifurto spento"
       },
@@ -443,6 +446,9 @@
       },
       "scheduled_departure": {
         "name": "Partenza programmata"
+      },
+      "scheduled_departure_days": {
+        "name": "Giorni di partenza programmata"
       },
       "fast_charging_port": {
         "name": "Presa ricarica rapida"

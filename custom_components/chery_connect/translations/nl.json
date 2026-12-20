@@ -268,6 +268,9 @@
       "refresh_full_status": {
         "name": "Status volledig verversen"
       },
+      "refresh_charge_schedule": {
+        "name": "Laadschema verversen"
+      },
       "alarm_off": {
         "name": "Alarm uit"
       },
@@ -399,6 +402,9 @@
       },
       "scheduled_departure": {
         "name": "Geplande vertrek"
+      },
+      "scheduled_departure_days": {
+        "name": "Dagen geplande vertrek"
       },
       "fast_charging_port": {
         "name": "Snel laadpunt"

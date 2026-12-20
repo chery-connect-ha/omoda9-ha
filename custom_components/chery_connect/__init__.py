@@ -10,6 +10,7 @@ entità sono in via di completamento (vedi SHARING_TODO.md → roadmap component
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 
@@ -27,7 +28,16 @@ _LOGGER = logging.getLogger(__name__)
 # un'altra integrazione della piattaforma (es. `omoda_jaecoo`) installata sulla stessa macchina.
 # L'elemento invece è `chery-card` (marchio), distinto da `omoda-card`.
 _CARD_PATH = f"/{DOMAIN}_card"
+_TRANSLATIONS_CARD_URL = f"{_CARD_PATH}/card-translations.js"
 _CARD_URL = f"{_CARD_PATH}/chery-card.js"
+_TEMPERATURE_CARD_URL = f"{_CARD_PATH}/omoda-temperature-card.js"
+_TYRE_CARD_URL = f"{_CARD_PATH}/omoda-tyre-card.js"
+_VEHICLE_STATUS_CARD_URL = f"{_CARD_PATH}/omoda-vehicle-status-card.js"
+
+
+def _card_fingerprint(path: str) -> str:
+    with open(path, "rb") as card_file:
+        return hashlib.sha256(card_file.read()).hexdigest()[:12]
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -49,13 +59,91 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         from homeassistant.components.frontend import add_extra_js_url
         from homeassistant.loader import async_get_integration
 
-        # La query di versione invalida la cache del browser sulla card a ogni aggiornamento:
-        # senza, si continua a vedere la VECCHIA card (il modulo è cachato duro dal frontend).
+        # Fingerprint each script so its URL changes whenever its contents change,
+        # including changes made without an integration version bump.
         try:
             version = (await async_get_integration(hass, DOMAIN)).version
         except Exception:  # noqa: BLE001
             version = ""
-        add_extra_js_url(hass, f"{_CARD_URL}?v={version}" if version else _CARD_URL)
+        try:
+            card_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "chery-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the Chery card: %s", err)
+            card_fingerprint = ""
+        try:
+            translations_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "card-translations.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the card translations: %s", err)
+            translations_fingerprint = ""
+        try:
+            fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-temperature-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA temperature card: %s", err)
+            fingerprint = ""
+        try:
+            tyre_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-tyre-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA tyre card: %s", err)
+            tyre_fingerprint = ""
+        try:
+            vehicle_status_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-vehicle-status-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA vehicle status card: %s", err)
+            vehicle_status_fingerprint = ""
+        translations_url = _TRANSLATIONS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if translations_fingerprint:
+            query.append(f"sha={translations_fingerprint}")
+        if query:
+            translations_url += "?" + "&".join(query)
+        card_url = _CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if card_fingerprint:
+            query.append(f"sha={card_fingerprint}")
+        if query:
+            card_url += "?" + "&".join(query)
+        temperature_url = _TEMPERATURE_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if fingerprint:
+            query.append(f"sha={fingerprint}")
+        if query:
+            temperature_url += "?" + "&".join(query)
+        tyre_url = _TYRE_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if tyre_fingerprint:
+            query.append(f"sha={tyre_fingerprint}")
+        if query:
+            tyre_url += "?" + "&".join(query)
+        vehicle_status_url = _VEHICLE_STATUS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if vehicle_status_fingerprint:
+            query.append(f"sha={vehicle_status_fingerprint}")
+        if query:
+            vehicle_status_url += "?" + "&".join(query)
+        versioned_urls = (
+            translations_url,
+            card_url,
+            temperature_url,
+            tyre_url,
+            vehicle_status_url,
+        )
+        for url in versioned_urls:
+            add_extra_js_url(hass, url)
     except Exception:  # noqa: BLE001 — frontend non caricato (headless) → card usabile a mano
         pass
     hass.data[f"{DOMAIN}_card"] = True

@@ -6,10 +6,13 @@ memorizzano una preferenza usata dagli altri controlli al momento dell'invio.
     ricarica. Lo switch "Ricarica programmata" compone il piano `chargeAppointControl`
     usando questo valore.
 
-Perché un'entità `time` e non un number 0–23: l'auto accetta l'orario in MINUTI dalla
-mezzanotte → con un selettore orario si può scegliere anche i minuti, non solo l'ora intera.
-Il riferimento è la mezzanotte LOCALE: misurato il 2026-08-10 rileggendo nell'app il piano
-scritto da qui con `startTime = 0` (mostra 00:00; se il filo fosse UTC mostrerebbe 02:00).
+Perché un'entità `time` e non un number 0–23: il selettore consente anche i minuti, non solo
+l'ora intera. Il valore esposto all'utente è locale; l'integrazione converte l'offset di
+Home Assistant quando legge o invia un piano. `startTime = 0` resta invariato, perché una
+prova precedente mostrava che l'app visualizza quel valore come 00:00.
+
+Il piano dell'auto non include una zona oraria. L'integrazione usa l'offset locale corrente;
+dopo il cambio dell'ora legale/solare, reinviare il piano per riallineare l'ora locale.
 
 È RestoreEntity → al riavvio di HA ripristina l'ultimo orario impostato e lo riscrive
 sul coordinator (da cui lo switch lo legge come `charge_start_minutes`).

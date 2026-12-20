@@ -461,14 +461,11 @@ def _messaggio_checkpassword(esito, detail: str) -> str:
         return (f"Sessione scaduta [checkPassword {detail}] — riautentica dall'avviso di "
                 "Home Assistant (nuovo codice OTP)")
     if esito.reason == routing.REASON_CONFIG:
-        # Bilingue: è un messaggio d'errore mostrato all'utente e l'integrazione è usata
-        # anche fuori dall'Italia. Qui non c'è il limite dei 255 caratteri degli stati.
+        # Il messaggio viene localizzato dal coordinator quando viene pubblicato sullo
+        # stato diagnostico; il dettaglio dinamico di checkPassword resta intatto.
         return (f"Comando rifiutato dal backend [checkPassword {detail}] — non è il PIN: "
                 "l'account non ha il permesso su questa auto oppure la richiesta è stata "
-                "respinta. Riprova più tardi; se persiste servono i log. · "
-                "Rejected by the backend — this is not your PIN: the account lacks "
-                "permission for this function on this vehicle, or the request was refused. "
-                "Try again later; if it persists, logs are needed.")
+                "respinta. Riprova più tardi; se persiste servono i log.")
     return (f"PIN comandi rifiutato dal backend [checkPassword {detail}] — riconfiguralo "
             "nelle impostazioni dell'integrazione")
 
@@ -545,13 +542,12 @@ def nomi_saltati(saltati) -> str:
 
 
 def _coda_saltati(saltati, lunghezza: int, tetto: int = 255) -> str:
-    """Coda bilingue da accodare all'esito, **solo se ci sta**.
+    """Coda da accodare all'esito, **solo se ci sta**.
 
     Lo stato di `sensor.chery_connect_command_result` è troncato a 255 (`coordinator.py`): una coda che
     non entra verrebbe tagliata a metà parola, che è peggio del non dirla. Quindi o entra
     intera o non si mette (il dettaglio è comunque già passato dalla riga di avanzamento)."""
-    coda = (f" · saltate {len(saltati)} funzioni non autorizzate su questa auto · "
-            f"{len(saltati)} skipped (not authorised)")
+    coda = f" · saltate {len(saltati)} funzioni non autorizzate su questa auto"
     return coda if lunghezza + len(coda) <= tetto else ""
 
 
@@ -819,9 +815,12 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         # la v1.10.1 aveva appena finito di correggere per tutti gli altri comandi. Ora dichiarano
         # la loro categoria in tabella e ricevono lo stesso avviso preventivo.
         endpoint, saltati, nota = c.get("endpoint"), [], None
+        avviso = None
         if c.get("path"):
+            # Non anticipare l'avviso: alcuni profili incompleti possono comunque accettare il
+            # comando con A00079. L'avviso si aggiunge solo a un rifiuto reale come A00084.
             if permessi.categoria_chiusa(c.get("categoria"), ctx.permessi or {}):
-                avvisa(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
+                avviso = permessi.MSG_CATEGORIA_NEGATA
         elif endpoint:
             endpoint, body, saltati, nota = permessi.adatta(endpoint, body, ctx.permessi or {})
             if nota:
@@ -919,6 +918,11 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         break
 
     meaning = CODE_MEANING.get(code, raw[:120])
+    if c.get("path") and code == "A00084" and avviso:
+        avvisa(f"{c['name']}: {avviso}")
+    if (code == "A00084" and cmd_key == "ricarica_start"
+            and avviso != permessi.MSG_CATEGORIA_NEGATA):
+        meaning += f" · {permessi.MSG_CATEGORIA_NEGATA}"
     out = f"{c['name']}: HTTP {status} {code or ''} — {meaning}"
     # Una macro che silenziosamente fa sei cose su sette è peggio di un errore: l'utente
     # crede che il lunotto si stia sbrinando. Se abbiamo potato, si dice cosa manca.

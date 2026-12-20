@@ -312,6 +312,9 @@
       "refresh_full_status": {
         "name": "Refresh full status"
       },
+      "refresh_charge_schedule": {
+        "name": "Refresh scheduled charging"
+      },
       "alarm_off": {
         "name": "Alarm off"
       },
@@ -443,6 +446,9 @@
       },
       "scheduled_departure": {
         "name": "Scheduled departure"
+      },
+      "scheduled_departure_days": {
+        "name": "Scheduled departure days"
       },
       "fast_charging_port": {
         "name": "Fast charging port"
