@@ -33,6 +33,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import (CAMPO_CLIMA, CLIMA_MAX_DEFAULT, CLIMA_MIN_DEFAULT, CLIMA_STEP_DEFAULT,
                     DOMAIN, OPT_MAX_S)
 from .entity import Omoda9Entity, field_on
+from .status_translation import translate_status
 
 # Ripiego OMODA. Il range VERO della vettura, quando il backend lo dichiara in queryList,
 # arriva da `coordinator.climate_limits()` (una Jaecoo/PHEV può avere estremi diversi).
@@ -143,7 +144,11 @@ class Omoda9Climate(Omoda9Entity, ClimateEntity, RestoreEntity):
             await self.coordinator.async_send_command(key, self._params())
             inviato = True
         except Exception as err:  # noqa: BLE001
-            raise HomeAssistantError(f"Comando clima non riuscito: {err}") from err
+            message = translate_status(
+                f"Comando clima non riuscito: {err}",
+                self.coordinator.hass.config.language,
+            )
+            raise HomeAssistantError(message) from err
         finally:
             if not inviato:
                 self._opt_on = None

@@ -49,6 +49,7 @@ from .const import (
     CLIMA_MIN_DEFAULT, CLIMA_MAX_DEFAULT, CLIMA_STEP_DEFAULT,
     DEFAULTS, DIAG_SWITCH_FILE, NOTE_COMANDO_S, FIELDS_AS_RICH_ENTITY,
 )
+from .status_translation import translate_status
 from .timers import (
     TimerRegistry, GRUPPO_POLL,
     KEEPALIVE, POLL, HV_POLL, STARTUP_PROBE, DRIVE_WATCH, AWAKE,
@@ -131,9 +132,9 @@ SENSORS = [
     # — telemetria aggiuntiva (campi già inviati dall'auto nel 5A02) —
     {"key": "chargeGunState", "name": "Spina ricarica",  "comp": "binary_sensor", "dclass": "plug",    "kind": "onoff"},
     {"key": "engineState",    "name": "Motore",          "comp": "binary_sensor", "dclass": "running", "kind": "onoff", "icon": "mdi:engine"},
-    # sunroofMoveState = codice di FASE di movimento del tetto (valori 1/2/3/4/8, mai 0):
-    # non è un on/off pulito (non c'è un valore "fermo" noto) → sensore diagnostico raw.
-    {"key": "sunroofMoveState", "name": "Tetto · stato movimento", "comp": "sensor", "dclass": None, "kind": "value", "icon": "mdi:car-select", "diag": True},
+    # sunroofMoveState reports the sunroof movement phase (known codes: 1/2/3/4/8).
+    # It remains diagnostic because it is not a simple on/off state.
+    {"key": "sunroofMoveState", "name": "Tetto · stato movimento", "comp": "sensor", "dclass": None, "kind": "sunroof_movement", "icon": "mdi:car-select", "diag": True},
     # NB campi NON mappati di proposito (verificato su events.jsonl reali, 2026-06-21):
     #   rangeUnit / averageFuelUnit / tirePressureUnit valgono SEMPRE "1" = sono FLAG di
     #   unità di misura, NON il valore. L'auto non invia su questo canale il valore reale
@@ -1061,6 +1062,16 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
     def _update(self, patch: dict) -> None:
         """Aggiorna self.data e notifica le entità (thread-safe dal thread paho)."""
+        language = getattr(self.hass.config, "language", None)
+        status_keys = {"cmd_status", "wake_status", "probe_status", "session_detail"}
+        translated = {}
+        for key, value in patch.items():
+            if key in status_keys:
+                value = translate_status(value, language)
+                if isinstance(value, str):
+                    value = value[:255]
+            translated[key] = value
+        patch = translated
         self.hass.loop.call_soon_threadsafe(self._apply_update, patch)
 
     def _apply_update(self, patch: dict) -> None:
@@ -1292,8 +1303,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             # it is, it reads as a failure ("HTTP 200 A00082 …") and the "command failed"
             # blueprint pushes it to the phone, seconds before the retry succeeds.
             if busy_will_retry and any(code in m for code in CMD.RETRYABLE_CODES):
-                m = ("Auto occupata con un altro comando: riprovo appena si libera ⏳ · "
-                     "Car busy with another command: retrying as soon as it is free")
+                m = "Auto occupata con un altro comando: riprovo appena si libera ⏳"
             msgs.append(m)
             _LOGGER.info("[cmd] %s", m)
             self._update({"cmd_status": m[:STATO_MAX]})

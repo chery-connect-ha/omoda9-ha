@@ -36,6 +36,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .status_translation import translate_status
+
 from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
 from .coordinator import SENSORS
 from .entity import Omoda9Entity, in_zona_casa
@@ -135,6 +137,27 @@ def _unit_for_model(spec: _RtSpec, vehicle_model: str | None) -> str | None:
 CHARGE_STATE_MAP = {"0": "Non in ricarica", "1": "In ricarica", "2": "Ricarica completata"}
 APPT_CHARGE_STATE_MAP = {"0": "Disattivata", "1": "Attiva", "2": "In esecuzione"}
 FAST_GUN_MAP = {"0": "Scollegata", "1": "Collegata", "2": "Collegata (ricarica rapida)"}
+SUNROOF_MOVEMENT_MAP = {
+    "1": "Tetto socchiuso",
+    "2": "Tetto chiuso",
+    "3": "Tetto in apertura",
+    "4": "Tetto in chiusura",
+    "8": "Tetto completamente aperto",
+}
+
+
+def _sunroof_movement_status(value) -> str:
+    raw = str(value).strip()
+    if raw in SUNROOF_MOVEMENT_MAP.values():
+        return raw
+    try:
+        numeric = float(raw)
+    except (TypeError, ValueError):
+        return raw
+    if not numeric.is_integer():
+        return f"Sconosciuto ({raw})"
+    code = str(int(numeric))
+    return SUNROOF_MOVEMENT_MAP.get(code, f"Sconosciuto ({code})")
 
 
 # Nomi alternativi dell'autonomia elettrica: la PHEV manda `pureElectricRange`, una BEV
@@ -523,9 +546,11 @@ class _Omoda9RestoreSensor(Omoda9Entity, RestoreSensor):
         # ripiegare. `_restored` resta la rete di sicurezza per il primo dato dopo l'avvio.
         live = self._live_value()
         if live is not None:
+            live = translate_status(live, self.coordinator.hass.config.language)
             self._ultimo_noto = live
             return live
-        return self._ultimo_noto if self._ultimo_noto is not None else self._restored
+        value = self._ultimo_noto if self._ultimo_noto is not None else self._restored
+        return translate_status(value, self.coordinator.hass.config.language)
 
 
 class Omoda9FieldSensor(_Omoda9RestoreSensor):
@@ -541,6 +566,16 @@ class Omoda9FieldSensor(_Omoda9RestoreSensor):
         if spec.get("diag"):
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    @property
+    def native_value(self):
+        value = super().native_value
+        if self._kind == "sunroof_movement" and value is not None:
+            return translate_status(
+                _sunroof_movement_status(value),
+                self.coordinator.hass.config.language,
+            )
+        return value
+
     def _live_value(self):
         v = self.coordinator.data.get("fields", {}).get(self._key)
         if v is None:
@@ -549,6 +584,8 @@ class Omoda9FieldSensor(_Omoda9RestoreSensor):
             return "Bloccata" if str(v) in ("0", "0.0") else "Sbloccata"
         if self._kind == "level":
             return f"Livello {v}"
+        if self._kind == "sunroof_movement":
+            return _sunroof_movement_status(v)
         return str(v)
 
 
@@ -751,7 +788,9 @@ class Omoda9RealtimeSensor(_Omoda9RestoreSensor):
         # payload) e il valore corretto è "sconosciuto", non l'ultimo letto. Per gli altri
         # sensori vale invece la regola normale del RestoreSensor (tieni l'ultimo noto).
         if self._spec.volatile:
-            return self._live_value()
+            return translate_status(
+                self._live_value(), self.coordinator.hass.config.language
+            )
         return super().native_value
 
     def _live_value(self):
@@ -765,7 +804,10 @@ class Omoda9RealtimeSensor(_Omoda9RestoreSensor):
             return None
         if self._spec.vmap is not None:
             key = raw[:-2] if raw.endswith(".0") else raw  # "0.0" → "0"
-            return self._spec.vmap.get(key, f"Sconosciuto ({raw})")
+            return translate_status(
+                self._spec.vmap.get(key, f"Sconosciuto ({raw})"),
+                self.coordinator.hass.config.language,
+            )
         if not self._spec.numeric:
             return raw
         try:
@@ -807,7 +849,9 @@ class Omoda9TextSensor(_Omoda9RestoreSensor):
         # [H9] gli esiti diagnostici (comando/sveglia/sonda) NON si ripristinano: un
         # esito vecchio dopo un restart sarebbe fuorviante (sembrerebbe l'ultima azione
         # appena eseguita). Solo il valore live; in assenza → unknown.
-        return self._live_value()
+        return translate_status(
+            self._live_value(), self.coordinator.hass.config.language
+        )
 
 
 class Omoda9TimestampSensor(_Omoda9RestoreSensor):
@@ -910,5 +954,10 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
             attrs["orario"] = orario
         if giorni:
             attrs["giorni"] = giorni
-            attrs["giorni_testo"] = ", ".join(GIORNI.get(g, str(g)) for g in giorni)
+            attrs["giorni_testo"] = ", ".join(
+                translate_status(
+                    GIORNI.get(g, str(g)), self.coordinator.hass.config.language
+                )
+                for g in giorni
+            )
         return attrs
