@@ -2,7 +2,8 @@
   "domain": "chery_connect",
   "name": "Chery Connect",
   "after_dependencies": [
-    "recorder"
+    "recorder",
+    "logbook"
   ],
   "codeowners": [
     "@Caslinovich",
