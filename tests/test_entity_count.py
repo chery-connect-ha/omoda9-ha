@@ -35,8 +35,8 @@ from custom_components.chery_connect.const import (
 # Nessuna chiamata nuova verso il cloud: solo un campo che smettevamo di ignorare.
 ATTESO = {
     "binary_sensor": 27,
-    "sensor": 42,
-    "button": 15,
+    "sensor": 43,
+    "button": 16,
     "switch": 18,
     "cover": 3,
     "number": 2,
@@ -75,7 +75,11 @@ ATTESO = {
 # 111 -> 112 on 2026-11-21: `sensor.chery_connect_electric_mileage` (field `electricRange`, #64),
 # the distance driven on electricity, cumulative. A deliberate extra diagnostic sensor, created
 # only when the car is not a confirmed battery-electric one, like `hybrid_mileage` next to it.
-TOTALE_ATTESO = 112
+# 112 -> 113 on 2026-12-16: a manual-only button to read the scheduled charging plan from the
+# cloud API; no periodic requests and no vehicle wake-up command.
+# 113 -> 114 on 2026-12-16: `sensor.chery_connect_scheduled_departure_days` displays the
+# departure weekdays as their own entity; it reuses the already-read plan and adds no API calls.
+TOTALE_ATTESO = 114
 
 
 def test_totale_dichiarato_coerente():

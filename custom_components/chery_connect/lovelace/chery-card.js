@@ -14,6 +14,14 @@
  *   prefix: "chery_connect_" # object_id fallback prefix
  */
 class CheryCard extends HTMLElement {
+  _language(hass) {
+    return window.CheryCardTranslations.getLanguage(hass, this.config);
+  }
+
+  _text(hass, key) {
+    return window.CheryCardTranslations.translate("chery", hass, this.config, key);
+  }
+
   setConfig(config) {
     this.config = Object.assign(
       { integration: "chery_connect", prefix: "chery_connect_", show_all: false },
@@ -102,11 +110,6 @@ class CheryCard extends HTMLElement {
     for (const { id } of items) { const d = reg[id] && reg[id].device_id; if (d) return d; }
     return null;
   }
-  _navigate(path) {
-    history.pushState(null, "", path);
-    this.dispatchEvent(new Event("location-changed", { bubbles: true, composed: true }));
-  }
-
   set hass(hass) {
     this._hass = hass;
     if (!this.content) {
@@ -131,8 +134,11 @@ class CheryCard extends HTMLElement {
         .sub ha-icon { --mdc-icon-size: 16px; }
         .batt { display: flex; align-items: center; gap: 7px; padding: 7px 12px; cursor: pointer;
           background: rgba(0,0,0,.32); border-radius: 999px;
-          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+          position: absolute; right: 16px; bottom: 16px; z-index: 2; }
         .batt ha-icon { --mdc-icon-size: 22px; }
+        .hero-link { position: absolute; inset: 0; z-index: 1; display: flex;
+          align-items: flex-end; color: #fff; text-decoration: none; }
         .batt b { font-size: 1.15rem; font-weight: 700; }
         .metrics { display: flex; }
         .metric { flex: 1; padding: 13px 14px; cursor: pointer; text-align: center;
@@ -161,11 +167,7 @@ class CheryCard extends HTMLElement {
         // battery badge (data-e) opens more-info; the rest of the hero navigates to the
         // device page. Check data-e first since the badge sits inside the hero.
         const el = e.target.closest("[data-e]");
-        if (el) { this._moreInfo(el.getAttribute("data-e")); return; }
-        const dev = e.target.closest("[data-device]");
-        if (dev && dev.getAttribute("data-device")) {
-          this._navigate(`/config/devices/device/${dev.getAttribute("data-device")}`);
-        }
+        if (el) this._moreInfo(el.getAttribute("data-e"));
       });
     }
     // A render exception must never bubble up as a bare "Configuration error" card —
@@ -174,7 +176,7 @@ class CheryCard extends HTMLElement {
       this._render(hass);
     } catch (e) {
       this.content.innerHTML =
-        `<div style="padding:16px;color:var(--error-color,#e5484d)">Chery card error: ${e && e.message ? e.message : e}</div>`;
+        `<div style="padding:16px;color:var(--error-color,#e5484d)">${this._h(this._text(hass, "error"))}: ${this._h(e && e.message ? e.message : e)}</div>`;
     }
   }
 
@@ -203,30 +205,32 @@ class CheryCard extends HTMLElement {
 
     const lock = this._find(items, "lock");
     const lockText = lock && !this._dead(lock.s)
-      ? (lock.s.state === "locked" ? "Locked" : "Unlocked") : "—";
+      ? (lock.s.state === "locked" ? this._text(hass, "locked") : this._text(hass, "unlocked")) : "—";
     const lockIcon = lock && lock.s.state === "unlocked" ? "mdi:lock-open-variant" : "mdi:lock";
 
     // ---- hero (photo or gradient) — subline shows the lock status ----
     const img = cfg.image || items.map((r) => r.s.attributes.vehicle_image).find(Boolean) || "";
     const sub = isCharging
-      ? `<div class="sub"><ha-icon icon="mdi:flash"></ha-icon>Charging · <ha-icon icon="${lockIcon}"></ha-icon>${this._h(lockText)}</div>`
+      ? `<div class="sub"><ha-icon icon="mdi:flash"></ha-icon>${this._h(this._text(hass, "charging"))} · <ha-icon icon="${lockIcon}"></ha-icon>${this._h(lockText)}</div>`
       : `<div class="sub"><ha-icon icon="${lockIcon}"></ha-icon>${this._h(lockText)}</div>`;
     const battBadge = (bat && !this._dead(bat.s))
       ? `<div class="batt" data-e="${this._h(bat.id)}">
            <ha-icon icon="${this._batteryIcon(batV, isCharging)}" style="color:${this._batteryColor(batV)}"></ha-icon>
            <b>${isNaN(batV) ? this._h(bat.s.state) : Math.round(batV)}%</b></div>`
       : "";
-    // Clicking the photo/hero opens the device page (not a control), so it can't actuate.
     const deviceId = this._deviceId(hass, items);
     const safeImg = this._imgUrl(img);
+    const heroContent = `
+      <div class="scrim"></div>
+      <div class="hero-content">
+        <div><div class="name">${this._h(title)}</div>${sub}</div>
+      </div>`;
     const hero = `
-      <div class="hero ${safeImg ? "photo" : ""}" style="${safeImg ? `background-image:url('${safeImg}')` : ""}"
-           ${deviceId ? `data-device="${this._h(deviceId)}"` : ""}>
-        <div class="scrim"></div>
-        <div class="hero-content">
-          <div><div class="name">${this._h(title)}</div>${sub}</div>
-          ${battBadge}
-        </div>
+      <div class="hero ${safeImg ? "photo" : ""}" style="${safeImg ? `background-image:url('${safeImg}')` : ""}">
+        ${deviceId
+          ? `<a class="hero-link" href="/config/devices/device/${this._h(deviceId)}">${heroContent}</a>`
+          : heroContent}
+        ${battBadge}
       </div>`;
 
     // ---- metrics strip (range · charging · odometer) ----
@@ -234,13 +238,16 @@ class CheryCard extends HTMLElement {
     const metric = (label, icon, value, entityId) => `
       <div class="metric" ${entityId ? `data-e="${this._h(entityId)}"` : ""}>
         <div class="v">${this._h(value)}</div><div class="l"><ha-icon icon="${icon}"></ha-icon>${this._h(label)}</div></div>`;
-    const chargeText = charging && !this._dead(charging.s) ? (isCharging ? "Charging" : "Idle")
-      : (chargeState && !this._dead(chargeState.s) ? chargeState.s.state : "—");
+    const chargeText = charging && !this._dead(charging.s)
+      ? (isCharging ? this._text(hass, "charging") : this._text(hass, "idle"))
+      : (chargeState && !this._dead(chargeState.s)
+        ? (typeof hass.formatEntityState === "function" ? hass.formatEntityState(chargeState.s) : chargeState.s.state)
+        : "—");
     const metrics = `<div class="metrics">
-      ${metric("Range", "mdi:map-marker-distance", range && !this._dead(range.s) ? this._disp(range.s) : "—", range && range.id)}
-      ${metric("Charging", isCharging ? "mdi:battery-charging" : "mdi:power-plug", chargeText)}
-      ${odo && !this._dead(odo.s) ? metric("Odometer", "mdi:counter", this._disp(odo.s), odo.id)
-        : metric("Cable", "mdi:power-plug", plug && plug.s.state === "on" ? "Plugged in" : "Unplugged")}
+      ${metric(this._text(hass, "range"), "mdi:map-marker-distance", range && !this._dead(range.s) ? this._disp(range.s) : "—", range && range.id)}
+      ${metric(this._text(hass, "charging"), isCharging ? "mdi:battery-charging" : "mdi:power-plug", chargeText)}
+      ${odo && !this._dead(odo.s) ? metric(this._text(hass, "odometer"), "mdi:counter", this._disp(odo.s), odo.id)
+        : metric(this._text(hass, "cable"), "mdi:power-plug", plug && plug.s.state === "on" ? this._text(hass, "plugged") : this._text(hass, "unplugged"))}
     </div>`;
 
     // ---- warnings (only active) ----
@@ -249,9 +256,9 @@ class CheryCard extends HTMLElement {
       .forEach((r) => warns.push({ id: r.id, icon: "mdi:car-tire-alert",
         text: (r.s.attributes.friendly_name || r.key).replace(new RegExp("^" + deviceRe + "\\s*", "i"), "").replace(/warning/i, "").trim() }));
     const low = this._find(items, "low_battery");
-    if (low && low.s.state === "on") warns.push({ id: low.id, icon: "mdi:battery-alert", text: "Battery low" });
+    if (low && low.s.state === "on") warns.push({ id: low.id, icon: "mdi:battery-alert", text: this._text(hass, "battery_low") });
     const conn = this._find(items, "connection");
-    if (conn && conn.s.state === "off") warns.push({ id: conn.id, icon: "mdi:wifi-off", text: "Offline" });
+    if (conn && conn.s.state === "off") warns.push({ id: conn.id, icon: "mdi:wifi-off", text: this._text(hass, "offline") });
     const warnHtml = warns.length ? `<div class="warns">${warns.map((w) =>
       `<div class="warn" data-e="${this._h(w.id)}"><ha-icon icon="${w.icon}"></ha-icon>${this._h(w.text)}</div>`).join("")}</div>` : "";
 
@@ -264,10 +271,10 @@ class CheryCard extends HTMLElement {
       return `<div class="row" data-e="${this._h(id)}"><div>${this._h(name)}</div><div class="val">${this._h(this._disp(s))}</div></div>`;
     };
     if (Array.isArray(cfg.entities) && cfg.entities.length) {
-      extra = `<div class="grp">Details</div>` + cfg.entities.map((e) => rowFor(typeof e === "string" ? e : e.entity)).join("");
+      extra = `<div class="grp">${this._h(this._text(hass, "details"))}</div>` + cfg.entities.map((e) => rowFor(typeof e === "string" ? e : e.entity)).join("");
     } else if (cfg.show_all) {
       const rest = items.filter((r) => !used.has(r.id) && !this._dead(r.s) && r.s.attributes.entity_category !== "diagnostic");
-      if (rest.length) extra = `<div class="grp">More</div>` +
+      if (rest.length) extra = `<div class="grp">${this._h(this._text(hass, "more"))}</div>` +
         rest.sort((a, b) => a.key.localeCompare(b.key)).map((r) => rowFor(r.id)).join("");
     }
 

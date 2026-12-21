@@ -113,6 +113,7 @@ ENGLISH_KEYS: dict[str, str] = {
     "esito_sveglia":                  "wake_up_result",       # Wake-up result
     "odometro":                       "odometer",             # Odometer
     "partenza_programmata":           "scheduled_departure",  # Scheduled departure
+    "giorni_partenza_programmata":    "scheduled_departure_days", # Scheduled departure days
     "presa_ricarica_rapida":          "fast_charging_port",   # Fast charging port
     "pressione_gomma_ant_dx":         "tire_pressure_front_right",# Tire pressure front right
     "pressione_gomma_ant_sx":         "tire_pressure_front_left",# Tire pressure front left

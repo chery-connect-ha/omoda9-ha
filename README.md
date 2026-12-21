@@ -122,12 +122,71 @@ The integration bundles a custom card and **loads it automatically** — after a
 appears in **Add card → Custom → "Chery Card"** (no manual resource to add). It's a curated
 summary: vehicle name, battery %, charging state, estimated range, and warnings (tyre, low
 battery, offline) shown **only when something's wrong**.
+All bundled OMODA cards use the Home Assistant frontend language and support English, Dutch,
+Italian, and Polish. Built-in card labels are translated automatically; remove any
+language-specific defaults from older dashboard examples if you want the selected frontend
+language to control those labels.
 
 Minimal config just works:
 
 ```yaml
 type: custom:chery-card
 ```
+
+For an OMODA app-inspired climate screen, add **OMODA Klimat**:
+
+```yaml
+type: custom:omoda-temperature-card
+```
+
+It shows the integration climate entity's target temperature; use the −/+ buttons to adjust it,
+tap the temperature reading to open Home Assistant's climate controls, or use the compact button
+to switch the climate on/off. It also controls available seat heating/ventilation switches,
+windshield defrost and defog, rear-window heating, and steering-wheel heating. To use different
+climate or seat entity ids, set `climate_entity` and replace `seats` with a list of seat names
+and switch entities. Seat, steering-wheel, and window controls are overlaid on their positions
+in a top-down cabin illustration. The two preset buttons above the climate controls run the
+integration's "Cool everything" and "Heat everything" switches:
+
+```yaml
+type: custom:omoda-temperature-card
+climate_entity: climate.chery_connect_climate
+seats:
+  - name: Kierowca
+    heating: switch.chery_connect_driver_seat_heating
+    ventilation: switch.chery_connect_driver_seat_ventilation
+```
+
+For an OMODA app-inspired tyre screen showing each wheel's pressure and temperature, add
+**OMODA Tyre Monitoring**:
+
+```yaml
+type: custom:omoda-tyre-card
+```
+
+The card uses the integration's four tyre pressure, temperature, and warning entities
+automatically. A warning entity in the `on` state means the vehicle reported a tyre alert;
+`off` means no alert. Click the center vehicle image to open its device page. If your entity IDs
+differ, override only the affected wheel in `tires`:
+
+```yaml
+type: custom:omoda-tyre-card
+tires:
+  - position: front_left
+    pressure: sensor.my_front_left_pressure
+    temperature: sensor.my_front_left_temperature
+    warning: binary_sensor.my_front_left_tire_warning
+```
+
+For a top-down vehicle-status view with animated doors and windows, sunroof, hood, and tailgate,
+add **OMODA Vehicle Status**:
+
+```yaml
+type: custom:omoda-vehicle-status-card
+```
+
+The card reads the integration's door, window, hood, trunk, sunroof, sunroof-blind, tailgate, and
+lock entities. It is read-only; click an item to open its Home Assistant more-info dialog.
 
 Options (all optional):
 
@@ -137,13 +196,20 @@ Options (all optional):
 | `image` | Header image URL (overrides the one set in the integration options) |
 | `show_all: true` | Also list every remaining entity, grouped |
 | `entities: [...]` | Append your own rows (entity ids) |
+| `language` | Optional card language override: `en`, `nl`, `it`, or `pl` (default: the Home Assistant locale, falling back to English) |
 
-**Card shows "Configuration error" on the mobile app (but works on desktop)?** The integration
-auto-loads the card, but the companion app doesn't always pick that up. **Add the resource
-manually once** and it works: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add
-resource**, URL `/chery_connect_card/chery-card.js`, type **JavaScript module**. Then fully close and
-reopen the app (if it still shows the old state, **App configuration → Debugging → Reset
-frontend cache** first). You only need to add the resource once; it applies to every dashboard.
+**A card shows "Configuration error" on the mobile app (but works on desktop)?** The integration
+auto-loads the cards, but the companion app doesn't always pick that up. **Add the resource
+manually once**: **Settings → Dashboards → ⋮ (top-right) → Resources → + Add resource**, use
+`/chery_connect_card/chery-card.js` for Chery Card or
+`/chery_connect_card/omoda-temperature-card.js` for OMODA Klimat or
+`/chery_connect_card/omoda-tyre-card.js` for OMODA Tyre Monitoring or
+`/chery_connect_card/omoda-vehicle-status-card.js` for OMODA Vehicle Status, and choose
+**JavaScript module**. Add `/chery_connect_card/card-translations.js` **first**, followed by
+the card module you use. The shared module provides all bundled card translations.
+Then fully close and reopen the app (if it still shows the old state,
+**App configuration → Debugging → Reset frontend cache** first). You only need to add the
+resource once; it applies to every dashboard.
 
 ## Changing settings later
 

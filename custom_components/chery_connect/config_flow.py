@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -30,6 +31,9 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
 )
 
 from .migration import entries_to_migrate, imported_data
@@ -45,6 +49,9 @@ from .const import (
     PRESET_OMODA_JAECOO_EU, PRESET_CHERY_EU, PRESET_CUSTOM,
     CONF_POLL_NORMAL, CONF_POLL_CHARGING,
     DEFAULT_POLL_NORMAL_MIN, DEFAULT_POLL_CHARGING_MIN,
+    CONF_PROBE_TELEMETRY_LOG, CONF_PROBE_TELEMETRY_HOURS,
+    CONF_PROBE_TELEMETRY_UNTIL, DEFAULT_PROBE_TELEMETRY_LOG,
+    DEFAULT_PROBE_TELEMETRY_HOURS,
     CONF_VEHICLE_NAME,
 )
 
@@ -968,7 +975,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class Omoda9OptionsFlow(config_entries.OptionsFlow):
-    """Opzioni: i due intervalli (minuti) del poll telemetria. 0 = disattiva.
+    """Opzioni poll telemetria e log diagnostico temporizzato.
 
     `poll_normal_min` = a riposo/parcheggiata; `poll_charging_min` = quando l'auto è
     attaccata alla colonnina (di norma più breve, per seguire la ricarica)."""
@@ -978,6 +985,20 @@ class Omoda9OptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input: dict | None = None):
         if user_input is not None:
+            enabled = bool(user_input.get(CONF_PROBE_TELEMETRY_LOG,
+                                          DEFAULT_PROBE_TELEMETRY_LOG))
+            opt = self._entry.options or {}
+            try:
+                until = float(opt.get(CONF_PROBE_TELEMETRY_UNTIL, 0))
+            except (TypeError, ValueError):
+                until = 0
+            if enabled:
+                if until <= time.time():
+                    hours = int(user_input.get(CONF_PROBE_TELEMETRY_HOURS,
+                                               DEFAULT_PROBE_TELEMETRY_HOURS))
+                    user_input[CONF_PROBE_TELEMETRY_UNTIL] = time.time() + hours * 3600
+            else:
+                user_input.pop(CONF_PROBE_TELEMETRY_UNTIL, None)
             return self.async_create_entry(title="", data=user_input)
         opt = self._entry.options or {}
         # nome veicolo corrente (override o quello rilevato), per pre-riempire il campo
@@ -991,6 +1012,21 @@ class Omoda9OptionsFlow(config_entries.OptionsFlow):
                 CONF_POLL_CHARGING,
                 default=opt.get(CONF_POLL_CHARGING, DEFAULT_POLL_CHARGING_MIN),
             ): vol.All(vol.Coerce(int), vol.Range(min=0, max=1440)),
+            vol.Optional(
+                CONF_PROBE_TELEMETRY_LOG,
+                default=opt.get(CONF_PROBE_TELEMETRY_LOG, DEFAULT_PROBE_TELEMETRY_LOG),
+            ): bool,
+            vol.Optional(
+                CONF_PROBE_TELEMETRY_HOURS,
+                default=opt.get(CONF_PROBE_TELEMETRY_HOURS,
+                                DEFAULT_PROBE_TELEMETRY_HOURS),
+            ): NumberSelector(NumberSelectorConfig(
+                min=1,
+                max=168,
+                step=1,
+                mode=NumberSelectorMode.SLIDER,
+                unit_of_measurement="h",
+            )),
             # override manuale del nome del veicolo (vuoto = usa quello rilevato dall'auto)
             vol.Optional(
                 CONF_VEHICLE_NAME,

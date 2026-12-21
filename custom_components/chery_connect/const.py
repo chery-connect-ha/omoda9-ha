@@ -292,6 +292,13 @@ CONF_POLL_NORMAL = "poll_normal_min"
 CONF_POLL_CHARGING = "poll_charging_min"
 DEFAULT_POLL_NORMAL_MIN = 60
 DEFAULT_POLL_CHARGING_MIN = 30
+# Diagnostyczny zapis sondy telemetrii do /config/chery_probe.jsonl.
+# Domyslnie wylaczony, z redakcja danych i limitem czasu. Nie zapisuje pozycji GPS.
+CONF_PROBE_TELEMETRY_LOG = "probe_telemetry_log"
+CONF_PROBE_TELEMETRY_HOURS = "probe_telemetry_hours"
+CONF_PROBE_TELEMETRY_UNTIL = "probe_telemetry_until"
+DEFAULT_PROBE_TELEMETRY_LOG = False
+DEFAULT_PROBE_TELEMETRY_HOURS = 24
 # attesa tra la sveglia (localizza) e la lettura realtime forzata, perché l'auto torni online
 POLL_WAKE_WAIT = 25
 # Alta tensione (HV) e telemetria FRESCA. Scoperta verificata dal vivo 2026-06-22: il canale

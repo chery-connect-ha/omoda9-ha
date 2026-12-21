@@ -144,6 +144,7 @@ class _Msg:
 
 
 def _coordinator(hass, entry):
+    hass.config.language = "it-IT"
     return hass.data[DOMAIN][entry.entry_id]
 
 
@@ -216,6 +217,7 @@ async def test_gli_avvisi_non_si_trascinano_sul_comando_successivo(hass, integra
     _prepara(coord, cloud)
 
     await coord.async_send_command("clima_on", {"times": "30"})
+    await hass.async_block_till_done()
     assert AVVISO_DURATA in coord.data["cmd_status"]
 
     await coord.async_send_command("clima_on", {"times": "10"})   # durata ammessa: nulla da dire
@@ -255,6 +257,7 @@ async def test_una_conferma_arrivata_mentre_il_comando_e_in_volo(hass, integrazi
     coord = _coordinator(hass, integrazione_avviata)
     _prepara(coord, cloud)
     await coord.async_send_command("clima_on", {"times": "30"})     # comando 1: con avviso
+    await hass.async_block_till_done()
     assert AVVISO_DURATA in coord.data["cmd_status"]
 
     visto = {}
@@ -316,6 +319,22 @@ async def test_il_comando_fallito_mostra_gli_avvisi_NELLO_STATO(hass, integrazio
         f"il comando è stato rifiutato e l'avviso non è arrivato all'utente: {stato!r}")
     assert "A00084" in stato, (
         f"gli avvisi hanno coperto l'esito, che resta la prima cosa da leggere: {stato!r}")
+    assert len(stato) <= STATO_MAX
+
+
+async def test_a00084_avvio_ricarica_spiega_che_non_e_adattabile(hass, integrazione_avviata,
+                                                                cloud):
+    coord = _coordinator(hass, integrazione_avviata)
+    cloud.on("/asc/vehicleControl/", code="A00084")
+
+    with pytest.raises(Exception):
+        await coord.async_send_command("ricarica_start")
+    await hass.async_block_till_done()
+
+    stato = coord.data["cmd_status"]
+    assert "A00084" in stato
+    assert "il costruttore non autorizza affatto questa funzione" in stato
+    assert "nessun adattamento può farla passare" in stato
     assert len(stato) <= STATO_MAX
 
 

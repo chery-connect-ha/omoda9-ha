@@ -18,7 +18,16 @@ l'autorità del «letto dall'auto», che è il modo peggiore di sbagliare.
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def offset_utc_nei_test(monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 0)
 
 
 # Record reale letto dall'auto il 2026-08-10 (VIN e identificativi non sensibili qui: sono id
@@ -42,6 +51,7 @@ def sensore(core):
     class CoordFinto:
         data: dict = {}
         config_entry = None
+        hass = SimpleNamespace(config=SimpleNamespace(language="it-IT"))
 
     s = Omoda9DeparturePlan.__new__(Omoda9DeparturePlan)
     s.coordinator = CoordFinto()
@@ -69,11 +79,56 @@ def test_piano_acceso_mostra_lorario(sensore):
     assert sensore.extra_state_attributes["orario"] == "05:50"
 
 
+def test_piano_di_partenza_usa_lora_locale(sensore, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    attivo = dict(PIANO_REALE, switcher=1, travelTime=385)
+    assert _con(sensore, attivo)._live_value() == "07:25"
+    assert sensore.extra_state_attributes["orario"] == "07:25"
+
+
+def test_piano_di_partenza_sposta_i_giorni_se_attraversa_mezzanotte(sensore, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    attivo = dict(PIANO_REALE, switcher=1, travelTime=1410, travelDate=[1, 2])
+    attrs = _con(sensore, attivo).extra_state_attributes
+    assert attrs["orario"] == "00:30"
+    assert attrs["giorni"] == [2, 3]
+
+
 def test_i_giorni_diventano_leggibili(sensore):
     """[1,2,3,4,5] = lunedì-venerdì, stessa numerazione di `cycleData`."""
     attrs = _con(sensore, PIANO_REALE).extra_state_attributes
     assert attrs["giorni"] == [1, 2, 3, 4, 5]
     assert attrs["giorni_testo"] == "lun, mar, mer, gio, ven"
+
+
+def test_nuova_entita_mostra_i_giorni_locali(sensore, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+    from custom_components.chery_connect.sensor import Omoda9DepartureDays
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    sensore.coordinator.hass.config.language = "pl-PL"
+    piano = dict(PIANO_REALE, switcher=1, travelTime=1410, travelDate=[1, 2])
+    _con(sensore, piano)
+    giorni = Omoda9DepartureDays.__new__(Omoda9DepartureDays)
+    giorni.coordinator = sensore.coordinator
+
+    assert giorni._live_value() == "wt., śr."
+    assert giorni.extra_state_attributes["attiva"] is True
+
+
+def test_nuova_entita_non_mostra_giorni_senza_piano(sensore):
+    from custom_components.chery_connect.sensor import Omoda9DepartureDays
+
+    giorni = Omoda9DepartureDays.__new__(Omoda9DepartureDays)
+    giorni.coordinator = sensore.coordinator
+    sensore.coordinator.data = {"realtime": {}}
+
+    assert giorni._live_value() is None
+    assert giorni.extra_state_attributes is None
 
 
 def test_le_date_finte_non_vengono_esposte(sensore):
@@ -132,6 +187,88 @@ def test_attributi_dal_piano_dellauto(switch_ricarica):
     assert attrs["orario_sull_auto"] == "08:00"
     assert attrs["durata_ore_sull_auto"] == 6.0
     assert attrs["giorni_sull_auto"] == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_query_api_aggiorna_stato_e_piano_della_ricarica(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    switch_ricarica._opt_value = None
+    switch_ricarica._commanded = None
+    switch_ricarica._restored = False
+    switch_ricarica.coordinator.data = {
+        "fields": {"chargeAppointPlans": [
+            {"startTime": 600, "timeConsuming": 360, "switchStatus": 0}
+        ]},
+        "charge_schedule": {
+            "mainSwitch": 1,
+            "chargeAppointPlans": [{
+                "cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": 1260,
+                "switchStatus": 1, "timeConsuming": 480,
+            }],
+        },
+    }
+
+    assert switch_ricarica.is_on is True
+    attrs = switch_ricarica.extra_state_attributes
+    assert attrs["orario_sull_auto"] == "22:00"
+    assert attrs["durata_ore_sull_auto"] == 8.0
+    assert attrs["giorni_sull_auto"] == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_query_api_off_ha_precedenza_su_piano_mqtt_attivo(switch_ricarica):
+    switch_ricarica._opt_value = True
+    switch_ricarica._commanded = True
+    switch_ricarica._restored = True
+    switch_ricarica.coordinator.data = {
+        "fields": {"chargeAppointPlans": [
+            {"startTime": 600, "timeConsuming": 360, "switchStatus": 1}
+        ]},
+        "charge_schedule": {"mainSwitch": 0, "chargeAppointPlans": []},
+    }
+
+    assert switch_ricarica.is_on is False
+    assert switch_ricarica.extra_state_attributes is None
+
+
+def test_piano_ricarica_mostra_ora_locale(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    switch_ricarica.coordinator.data = {"fields": {"chargeAppointPlans": [
+        {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": "1380",
+         "switchStatus": "1", "timeConsuming": "480"}]}}
+
+    attrs = switch_ricarica.extra_state_attributes
+    assert attrs["orario_sull_auto"] == "00:00"
+    assert attrs["durata_ore_sull_auto"] == 8.0
+
+
+def test_conversione_ricarica_con_offset_estivo(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 120)
+    switch_ricarica.coordinator.charge_start_minutes = 22 * 60
+
+    assert switch_ricarica._plan(1)["startTime"] == 20 * 60
+
+
+def test_plan_invia_orario_locale_convertito(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    switch_ricarica.coordinator.charge_start_minutes = 22 * 60
+
+    assert switch_ricarica._plan(1)["startTime"] == 21 * 60
+
+
+def test_mezzanotte_del_piano_ricarica_resta_invariata(switch_ricarica, monkeypatch):
+    from custom_components.chery_connect import time_conversion
+
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    switch_ricarica.coordinator.charge_start_minutes = 0
+
+    assert switch_ricarica._plan(1)["startTime"] == 0
 
 
 def test_attributi_anche_se_il_campo_arriva_come_stringa(switch_ricarica):
