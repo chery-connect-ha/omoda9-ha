@@ -140,10 +140,16 @@ async def test_poll_automatic_wake_is_written_to_logbook(hass, coord, monkeypatc
         LOGBOOK_ENTRY_ENTITY_ID,
         LOGBOOK_ENTRY_MESSAGE,
     )
+    from homeassistant.core import callback
     from custom_components.chery_connect import coordinator as coordinator_module
 
     events = []
-    hass.bus.async_listen(EVENT_LOGBOOK_ENTRY, lambda event: events.append(event.data))
+
+    @callback
+    def record_event(event):
+        events.append(event.data)
+
+    hass.bus.async_listen(EVENT_LOGBOOK_ENTRY, record_event)
     probes = 0
     coord._online = False
     coord._last_msg_ts = 0
