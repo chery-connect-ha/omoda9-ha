@@ -33,6 +33,8 @@ from homeassistant.util import dt as dt_util
 from .const import (CAMPO_CLIMA, DOMAIN, MACRO_GRAZIA_S, MACRO_WAKE_WAIT,
                     MACRO_WAKE_WAIT_AWAKE, MACRO_PRESET_S, REAR_DEFROST_MAX_S)
 from .entity import Omoda9Entity, Omoda9OptimisticMixin, field_on
+from .status_translation import translate_status
+from .time_conversion import api_minutes_to_local, local_minutes_to_api
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -512,12 +514,11 @@ class Omoda9ClimaMacroSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, 
         È la parte che mancava: per ~35 secondi l'interfaccia non dava alcun segno di vita
         (a differenza di ogni altro comando, che scrive i suoi passaggi su «Esito comando»),
         e il silenzio faceva ripremere il tasto — cioè l'innesco della corsa fra due cicli.
-        Testo corto e bilingue di proposito: finisce nello stato di
-        `sensor.chery_connect_command_result`, che Home Assistant tronca a 255 caratteri."""
+        Il testo finisce nello stato di `sensor.chery_connect_command_result` ed è localizzato
+        dal coordinator."""
         s = int(secondi)
         self.coordinator._update({
-            "cmd_status": f"Sveglio l'auto: il comando parte fra ~{s} s · "
-                          f"Waking the car: command goes out in ~{s} s"})
+            "cmd_status": f"Sveglio l'auto: il comando parte fra ~{s} s"})
 
     @callback
     def _set_state(self, value: bool) -> None:
@@ -577,7 +578,11 @@ class Omoda9ClimaMacroSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, 
             try:
                 await self.coordinator.async_send_command(cmd)
             except Exception as err:  # noqa: BLE001
-                raise HomeAssistantError(f"Comando «{cmd}» non riuscito: {err}") from err
+                message = translate_status(
+                    f"Comando «{cmd}» non riuscito: {err}",
+                    self.coordinator.hass.config.language,
+                )
+                raise HomeAssistantError(message) from err
             spedito = True
             # Da qui parte la finestra in cui la telemetria non viene creduta: l'auto continua
             # a pubblicare lo stato di PRIMA finché non esegue (vedi `_spento_dall_auto`).
@@ -629,14 +634,14 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     Quando si accende, costruisce il piano dalle preferenze (entità time "orario di
     inizio" + number "durata", tutti i giorni) e invia mainSwitch=1 + piano attivo;
-    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`.
+    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`
+    o dall'ultimo aggiornamento manuale del piano via cloud.
 
-    `startTime` è in MINUTI dalla mezzanotte. ⚠️ Il commento precedente diceva «verificato dal
-    vivo: 465 = 07:45»: non lo era — 07:45 è 465/60, un'aritmetica, e nessuno aveva mai
-    confrontato quel numero con l'ora mostrata dall'app. Quella falsa sicurezza è costata una
-    notte di indagine sul sospetto (poi smentito) che spedissimo l'ora sfasata del fuso.
-    Il riferimento è l'ora LOCALE — misurato il 2026-08-10 leggendo nell'app il piano che
-    avevamo scritto noi con `startTime = 0`: mostra 00:00, non 02:00."""
+    `startTime` è in minuti del clock API. L'entità `time` resta nell'ora locale di HA;
+    l'integrazione converte il valore in uscita e riconverte l'orario riportato dall'auto.
+    `startTime = 0` è mantenuto invariato: una prova precedente mostrava che l'app visualizza
+    quel valore come 00:00.
+    """
 
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_icon = "mdi:calendar-clock"
@@ -665,6 +670,9 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
             self._restored = last.state == "on"
 
     def _live_on(self) -> bool | None:
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            return field_on(queried.get("mainSwitch"))
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -678,6 +686,10 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     @property
     def is_on(self) -> bool | None:
+        if isinstance(self.coordinator.data.get("charge_schedule"), dict):
+            queried = self._live_on()
+            if queried is not None:
+                return queried
         if self._opt_value is not None:
             return self._opt_value
         if self._commanded is not None:
@@ -714,11 +726,16 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         """
         anchor = self.coordinator.data.get("last_seen")
         await self._run_command(key, target, {"mainSwitch": switch_status, "chargeAppointPlans": [self._plan(switch_status)]})
+        self.coordinator.invalidate_charge_schedule_query()
         self._commanded = target
         self._commanded_anchor = anchor
 
     def _piano_auto(self) -> dict | None:
         """Il piano come lo riporta l'AUTO, non come l'abbiamo scelto noi."""
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            plans = queried.get("chargeAppointPlans")
+            return plans[0] if plans and isinstance(plans[0], dict) else None
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -737,10 +754,8 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         dall'app ufficiale, Home Assistant non l'avrebbe mai saputo.
 
         ⚠️ Il canale 5A02 è un diario delle VARIAZIONI: questi attributi compaiono quando il
-        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il piano completo su richiesta
-        richiederebbe una chiamata nuova (`/asd/chargeAppointManage/chargeAppointQuery`), che
-        oggi non facciamo di proposito: sarebbe traffico verso il cloud del costruttore, e va
-        deciso, non aggiunto di nascosto."""
+        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il pulsante di aggiornamento
+        esegue un singolo read-only query e mette qui il piano ricevuto dal cloud."""
         piano = self._piano_auto()
         if piano is None:
             return None
@@ -748,6 +763,7 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         try:
             minuti = int(piano["startTime"])
             if 0 <= minuti < 1440:
+                minuti, _ = api_minutes_to_local(minuti, preserve_midnight=True)
                 attrs["orario_sull_auto"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
         except (KeyError, TypeError, ValueError):
             pass
@@ -766,8 +782,9 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         mins = getattr(self.coordinator, "charge_start_minutes", None)
         if mins is None:
             mins = int(getattr(self.coordinator, "charge_start_hour", 8) or 8) * 60
+        start_time, _ = local_minutes_to_api(int(mins), preserve_midnight=True)
         dur_h = int(getattr(self.coordinator, "charge_duration_hours", 6) or 6)
-        return {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": int(mins),
+        return {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": start_time,
                 "switchStatus": switch_status, "timeConsuming": dur_h * 60}
 
     async def async_turn_on(self, **kwargs) -> None:

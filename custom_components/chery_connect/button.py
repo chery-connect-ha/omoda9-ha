@@ -1,4 +1,4 @@
-"""Button: i comandi auto (catalogo core/commands) + sveglia + aggiorna posizione."""
+"""Buttons for car commands, wake/probe actions, and explicit schedule refresh."""
 from __future__ import annotations
 
 import logging
@@ -7,10 +7,12 @@ from homeassistant.components.button import ENTITY_ID_FORMAT, ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import COMMANDS_AS_RICH_ENTITY, DOMAIN
 from .entity import Omoda9Entity
+from .naming import ID_PREFIX
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +29,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
         ents.append(Omoda9CommandButton(coord, key, spec))
     ents.append(Omoda9ActionButton(coord, "Omoda9 Sveglia auto", "wake", coord.async_wake))
     ents.append(Omoda9ActionButton(coord, "Omoda9 Aggiorna posizione", "refresh_pos", coord.async_probe))
+    ents.append(Omoda9ActionButton(
+        coord, "Omoda9 Refresh charge schedule", "refresh_charge_schedule",
+        coord.async_refresh_charge_schedule, translation_key="refresh_charge_schedule",
+        object_id=f"{ID_PREFIX}_refresh_charge_schedule"))
     # Aggiorna stato completo: forza odometro/batteria/tensione REALI accendendo brevemente il
     # clima (unico modo per accendere l'alta tensione, da cui dipendono i dati freschi).
     ents.append(Omoda9ActionButton(coord, "Omoda9 Aggiorna stato completo", "refresh_full",
@@ -60,19 +66,27 @@ class Omoda9CommandButton(Omoda9Entity, ButtonEntity):
 
 
 class Omoda9ActionButton(Omoda9Entity, ButtonEntity):
-    """Pulsante per un'azione del coordinator (sveglia/sonda)."""
+    """Button for a coordinator action such as wake, probe, or schedule refresh."""
 
     _ICONS = {
         "wake": "mdi:car-connected",
         "refresh_pos": "mdi:crosshairs-gps",
+        "refresh_charge_schedule": "mdi:calendar-refresh",
         "refresh_full": "mdi:car-info",
         "otp_request": "mdi:email-fast",
         "otp_confirm": "mdi:check-decagram",
     }
 
-    def __init__(self, coord, name: str, suffix: str, action, category=None) -> None:
-        super().__init__(coord, name, suffix, entity_id_format=ENTITY_ID_FORMAT)
+    def __init__(
+        self, coord, name: str, suffix: str, action, category=None,
+        translation_key: str | None = None,
+        object_id: str | None = None,
+    ) -> None:
+        super().__init__(coord, name, suffix, object_id=object_id,
+                         entity_id_format=ENTITY_ID_FORMAT,
+                         translation_key=translation_key)
         self._action = action
+        self._suffix = suffix
         self._attr_icon = self._ICONS.get(suffix, "mdi:gesture-tap-button")
         # Il codice arriva via SMS se l'account è registrato con un numero: mostrare comunque
         # una busta significherebbe promettere una mail che non arriverà mai.
@@ -82,9 +96,13 @@ class Omoda9ActionButton(Omoda9Entity, ButtonEntity):
             self._attr_entity_category = category
 
     async def async_press(self) -> None:
-        # [LOW] sveglia/sonda/OTP: l'esito va nei sensori diagnostici; logga e non
-        # propagare un'eccezione grezza nella UI.
+        # Le azioni esistenti riportano l'esito nei sensori diagnostici; il refresh
+        # dell'orario invece propaga un errore leggibile, senza nascondere il fallimento.
         try:
             await self._action()
-        except Exception:  # noqa: BLE001
+        except Exception as err:  # noqa: BLE001
             _LOGGER.exception("Omoda9: azione «%s» non riuscita", self._raw_name)
+            if self._suffix == "refresh_charge_schedule":
+                raise HomeAssistantError(
+                    "Could not read the scheduled charging plan; check the integration log."
+                ) from err
