@@ -1,21 +1,22 @@
-"""Time: orari di configurazione locali (non comandi diretti all'auto).
+"""Time: local configuration times, not direct vehicle commands.
 
-Come i number di configurazione, queste entità NON inviano nulla all'auto da sole:
-memorizzano una preferenza usata dagli altri controlli al momento dell'invio.
-  - Ricarica programmata · orario di inizio: l'ora (HH:MM) da cui far partire la
-    ricarica. Lo switch "Ricarica programmata" compone il piano `chargeAppointControl`
-    usando questo valore.
+Like the configuration numbers, these entities send nothing to the vehicle by
+themselves. They store a preference used by another control when a command is sent.
+  - Scheduled charging start time: the local HH:MM from which charging begins.
+    The scheduled-charging switch uses this value when building a plan.
 
-Perché un'entità `time` e non un number 0–23: il selettore consente anche i minuti, non solo
-l'ora intera. Il valore esposto all'utente è locale; l'integrazione converte l'offset di
-Home Assistant quando legge o invia un piano. `startTime = 0` resta invariato, perché una
-prova precedente mostrava che l'app visualizza quel valore come 00:00.
+The entity is `time` rather than a 0–23 number because the selector also supports
+minutes. The displayed value is local; the integration converts the current Home
+Assistant UTC offset when reading or sending a plan. `startTime = 0` is preserved,
+because a previous check showed that the app displays that value as 00:00.
 
-Il piano dell'auto non include una zona oraria. L'integrazione usa l'offset locale corrente;
-dopo il cambio dell'ora legale/solare, reinviare il piano per riallineare l'ora locale.
+The vehicle's plan has no timezone. The integration uses the current local offset;
+after a daylight-saving change, resend the plan to realign the local time.
 
-È RestoreEntity → al riavvio di HA ripristina l'ultimo orario impostato e lo riscrive
-sul coordinator (da cui lo switch lo legge come `charge_start_minutes`).
+The scheduled-charging start time is synchronized from the first plan returned by
+the cloud refresh button. A new cloud snapshot replaces the local value; manual
+changes remain until another new snapshot arrives. RestoreEntity restores the last
+time after a Home Assistant restart and writes it to the coordinator.
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
 from .entity import Omoda9Entity
+from .schedule_sync import cloud_charge_start_minutes
 
 # (nome, suffix, attributo-minuti sul coordinator, default HH, default MM, icona)
 TIMES = [
@@ -53,6 +55,7 @@ class Omoda9ConfigTime(Omoda9Entity, TimeEntity, RestoreEntity):
         self._attr = attr
         self._attr_icon = icon
         self._value = time(hour=def_h, minute=def_m)
+        self._cloud_schedule = None
         setattr(coord, attr, def_h * 60 + def_m)   # default subito disponibile allo switch
 
     async def async_added_to_hass(self) -> None:
@@ -65,6 +68,23 @@ class Omoda9ConfigTime(Omoda9Entity, TimeEntity, RestoreEntity):
             except (ValueError, TypeError):
                 pass
         self._push()
+        self._sync_from_cloud_schedule()
+        self.async_write_ha_state()
+
+    def _sync_from_cloud_schedule(self) -> None:
+        schedule = self.coordinator.data.get("charge_schedule")
+        if schedule is self._cloud_schedule:
+            return
+        self._cloud_schedule = schedule
+        minutes = cloud_charge_start_minutes(schedule)
+        if minutes is None:
+            return
+        self._value = time(hour=minutes // 60, minute=minutes % 60)
+        self._push()
+
+    def _handle_coordinator_update(self) -> None:
+        self._sync_from_cloud_schedule()
+        super()._handle_coordinator_update()
 
     def _push(self) -> None:
         setattr(self.coordinator, self._attr, self._value.hour * 60 + self._value.minute)
@@ -74,7 +94,7 @@ class Omoda9ConfigTime(Omoda9Entity, TimeEntity, RestoreEntity):
         return self._value
 
     async def async_set_value(self, value: time) -> None:
-        # i secondi non servono (l'auto ragiona in minuti) → li azzeriamo
+        # Seconds are not needed; the vehicle works in minutes.
         self._value = value.replace(second=0, microsecond=0)
         self._push()
         self.async_write_ha_state()

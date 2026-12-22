@@ -43,7 +43,9 @@ Around **105 entities**, in short:
 - **Commands** — climate, "cool/heat everything", locate, find car, alarm,
   wake-up, window venting: buttons and switches that actually act on the car.
 - **Charging** — start/stop, scheduled charging with start time and duration,
-  charge status and remaining time.
+  charge status and remaining time. The refresh button reads the cloud schedule;
+  it updates the start-time and duration entities from the first plan. Turning
+  scheduled charging on or off sends those current values to the vehicle.
 - **Notifications** — optional blueprint for an alert when a command fails.
 
 ## Installation

@@ -1,14 +1,15 @@
-"""Number: parametri di configurazione locali (non comandi diretti all'auto).
+"""Number: local configuration parameters, not direct vehicle commands.
 
-Questi cursori NON inviano nulla all'auto da soli: memorizzano le preferenze usate
-dagli altri controlli al momento dell'invio.
-  - Durata clima (min): durata `times` del comando airControl della climate entity.
-  - Ricarica programmata · durata (ore): compone il piano `chargeAppointControl`
-    insieme all'orario di inizio (entità `time`, vedi time.py) quando si accende lo
-    switch "Ricarica programmata".
+These sliders send nothing to the vehicle by themselves. They store preferences
+used by the other controls when a command is sent.
+  - Climate duration (min): `times` for the climate entity's airControl command.
+  - Scheduled charging duration (hours): used with the start-time entity when
+    the scheduled-charging switch is turned on or off.
 
-Sono RestoreNumber → al riavvio di HA ripristinano l'ultimo valore impostato e lo
-riscrivono sul coordinator (da cui climate/switch lo leggono).
+The scheduled-charging duration is synchronized from the first plan returned by
+the cloud refresh button. A new cloud snapshot replaces the local value; manual
+changes remain until another new snapshot arrives. RestoreNumber restores the
+last value after a Home Assistant restart and writes it to the coordinator.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .entity import Omoda9Entity
+from .schedule_sync import cloud_charge_duration_hours
 
 # (nome, suffix, attributo sul coordinator, min, max, step, default, unità, icona)
 NUMBERS = [
@@ -56,6 +58,7 @@ class Omoda9ConfigNumber(Omoda9Entity, RestoreNumber):
         self._attr_native_unit_of_measurement = unit
         self._attr_icon = icon
         self._value = float(default)
+        self._cloud_schedule = None
         setattr(coord, attr, default)   # default subito disponibile ai consumatori
 
     async def async_added_to_hass(self) -> None:
@@ -64,10 +67,27 @@ class Omoda9ConfigNumber(Omoda9Entity, RestoreNumber):
         if last is not None and last.native_value is not None:
             self._value = float(last.native_value)
         self._push()
+        self._sync_from_cloud_schedule()
+        self.async_write_ha_state()
+
+    def _sync_from_cloud_schedule(self) -> None:
+        schedule = self.coordinator.data.get("charge_schedule")
+        if schedule is self._cloud_schedule:
+            return
+        self._cloud_schedule = schedule
+        hours = cloud_charge_duration_hours(schedule)
+        if hours is None:
+            return
+        self._value = float(hours)
+        self._push()
+
+    def _handle_coordinator_update(self) -> None:
+        self._sync_from_cloud_schedule()
+        super()._handle_coordinator_update()
 
     def _push(self) -> None:
-        # mantieni il valore come int quando è intero (orari/giorni), così i body comando
-        # non finiscono con "8.0" dove l'app usa interi.
+        # Keep whole numbers as integers so command bodies do not contain "8.0"
+        # where the app expects an integer.
         v = int(self._value) if float(self._value).is_integer() else self._value
         setattr(self.coordinator, self._attr, v)
 
