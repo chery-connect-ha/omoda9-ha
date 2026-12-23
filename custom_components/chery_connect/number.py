@@ -10,8 +10,13 @@ The scheduled-charging duration is synchronized from the first plan returned by
 the cloud refresh button. A new cloud snapshot replaces the local value; manual
 changes remain until another new snapshot arrives. RestoreNumber restores the
 last value after a Home Assistant restart and writes it to the coordinator.
+The climate duration range follows the vehicle's declared air-duration
+capabilities when available; without that declaration it keeps the historic
+5-30 minute range.
 """
 from __future__ import annotations
+
+import math
 
 from homeassistant.components.number import (
     ENTITY_ID_FORMAT,
@@ -38,6 +43,15 @@ NUMBERS = [
 ]
 
 
+def _climate_duration_limits(durations: list[int]) -> tuple[float, float, float] | None:
+    supported = sorted({duration for duration in durations if duration > 0})
+    if not supported:
+        return None
+    differences = [right - left for left, right in zip(supported, supported[1:])]
+    step = math.gcd(*differences) if differences else 1
+    return float(supported[0]), float(supported[-1]), float(step)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
     coord = hass.data[DOMAIN][entry.entry_id]
     add([Omoda9ConfigNumber(coord, *spec) for spec in NUMBERS])
@@ -55,6 +69,14 @@ class Omoda9ConfigNumber(Omoda9Entity, RestoreNumber):
         self._attr_native_min_value = vmin
         self._attr_native_max_value = vmax
         self._attr_native_step = step
+        if attr == "clima_duration":
+            limits = _climate_duration_limits(coord.air_durations())
+            if limits is not None:
+                (
+                    self._attr_native_min_value,
+                    self._attr_native_max_value,
+                    self._attr_native_step,
+                ) = limits
         self._attr_native_unit_of_measurement = unit
         self._attr_icon = icon
         self._value = float(default)
