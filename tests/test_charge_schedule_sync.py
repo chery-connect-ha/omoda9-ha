@@ -43,6 +43,23 @@ def test_charge_duration_syncs_from_cloud_and_only_on_new_snapshot(core):
     assert coord.charge_duration_hours == 9
 
 
+def test_charge_schedule_does_not_overwrite_climate_duration(core):
+    from custom_components.chery_connect.number import Omoda9ConfigNumber
+
+    coord = SimpleNamespace(data={"charge_schedule": _schedule()})
+    entity = Omoda9ConfigNumber.__new__(Omoda9ConfigNumber)
+    entity.coordinator = coord
+    entity._attr = "clima_duration"
+    entity._value = 10.0
+    entity._cloud_schedule = None
+    coord.clima_duration = 10
+
+    entity._sync_from_cloud_schedule()
+
+    assert entity._value == 10.0
+    assert coord.clima_duration == 10
+
+
 @pytest.mark.parametrize("duration", [450, 780, "bad", None])
 def test_invalid_cloud_duration_does_not_overwrite(core, duration):
     from custom_components.chery_connect.number import Omoda9ConfigNumber

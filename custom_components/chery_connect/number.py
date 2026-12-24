@@ -93,6 +93,8 @@ class Omoda9ConfigNumber(Omoda9Entity, RestoreNumber):
         self.async_write_ha_state()
 
     def _sync_from_cloud_schedule(self) -> None:
+        if self._attr != "charge_duration_hours":
+            return
         schedule = self.coordinator.data.get("charge_schedule")
         if schedule is self._cloud_schedule:
             return
