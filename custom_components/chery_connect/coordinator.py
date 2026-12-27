@@ -84,6 +84,41 @@ def _impronta_telemetria(data: dict) -> str:
         json.dumps(_senza_orologi(data), sort_keys=True, default=str).encode("utf-8")
     ).hexdigest()
 
+# Selectors that every full realtime response carries, whatever the car is doing. Their absence
+# is the shape of the reduced snapshot the cloud serves after the car goes to sleep.
+_FULL_SNAPSHOT_KEYS = ("rangeUnit", "tirePressureUnit", "averageFuelUnit")
+
+
+def is_reduced_snapshot(realtime_frame) -> bool:
+    """Tell the reduced snapshot the cloud serves after sleep from a real reading.
+
+    It exists because that snapshot is not a reading: it is an older data set (odometer, tyres
+    and plug state of a previous stop) with the high-voltage values replaced by zeros. Seen
+    twice in a three-day trace of an Omoda 5 EV (2026-12-23 and 2026-12-25): the odometer went
+    from 8049 back to 8027 km and average consumption to 0. Every entity that took it as a
+    reading showed a wrong value until the car woke up, hours later.
+
+    It is recognised by shape and not by a single value: the selectors in `_FULL_SNAPSHOT_KEYS`
+    are all missing, and the battery level is the zero placeholder. The second condition keeps
+    the check from firing on a model that never sends the selectors but does report a charge.
+
+    Args:
+        realtime_frame: Body of one realtime response, as returned by the cloud (field name to
+            raw value). Anything that is not a dict is never a reduced snapshot.
+
+    Returns:
+        True when the frame must be treated as "no reading".
+    """
+    if not isinstance(realtime_frame, dict):
+        return False
+    if any(key in realtime_frame for key in _FULL_SNAPSHOT_KEYS):
+        return False
+    try:
+        return float(realtime_frame.get("dumpEnergy")) == 0.0
+    except (TypeError, ValueError):
+        return False
+
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -811,7 +846,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         valore più fresco: realtime se presente, altrimenti l'ultimo 5A02 via MQTT."""
         from .entity import field_on
         rt = self.data.get("realtime") or {}
-        v = rt.get("chargeGunState")
+        # the plug state of a reduced snapshot is the one of a previous stop: not a reading
+        v = None if is_reduced_snapshot(rt) else rt.get("chargeGunState")
         if v is None:
             with self._state_lock:
                 v = self._fields.get("chargeGunState")
@@ -1692,7 +1728,14 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # esattamente il contrario del suo scopo. Si guarda invece il CONTENUTO: il
         # timestamp avanza quando la telemetria cambia rispetto alla lettura precedente. Ad
         # auto ferma resta indietro — ed è proprio quello che l'utente vuole sapere.
-        if isinstance(data, dict):
+        #
+        # A reduced snapshot is stored as it came (so `onlineStatus` and the diagnostics stay
+        # truthful) but it neither counts as fresh data nor overwrites the physical state:
+        # its doors, plug and seats are those of a previous stop.
+        reduced = is_reduced_snapshot(data)
+        if reduced:
+            _LOGGER.debug("[probe] reduced snapshot after sleep: kept as no reading")
+        if isinstance(data, dict) and not reduced:
             impronta = _impronta_telemetria(data)
             if self._impronta_dati is None:
                 # Primo frame dopo l'avvio: non c'è nulla con cui confrontare. Si parte dal
