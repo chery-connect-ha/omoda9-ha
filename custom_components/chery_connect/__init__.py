@@ -265,7 +265,9 @@ async def _async_register_departure_service(hass: HomeAssistant) -> None:
             )
         except CMD.CommandError as err:
             raise HomeAssistantError(str(err)) from err
-        return {"result": result}
+        from .status_translation import translate_status
+
+        return {"result": translate_status(result, hass.config.language)}
 
     hass.services.async_register(
         DOMAIN,
@@ -348,7 +350,9 @@ async def _async_register_charge_service(hass: HomeAssistant) -> None:
             duration_minutes=int(call.data["duration_minutes"]),
             anchor=anchor,
         )
-        return {"result": result}
+        from .status_translation import translate_status
+
+        return {"result": translate_status(result, hass.config.language)}
 
     hass.services.async_register(
         DOMAIN,

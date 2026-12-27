@@ -1,4 +1,4 @@
-"""Translate free-text entity states that do not use Home Assistant state translations."""
+"""Translate free-text integration messages that do not use HA translations."""
 from __future__ import annotations
 
 import json

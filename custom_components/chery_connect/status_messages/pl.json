@@ -34,6 +34,8 @@
   "funzione non autorizzata su questa auto 🚫 (non è il PIN)": "funkcja niedozwolona w tym pojeździe 🚫 (to nie PIN)",
   "not authorised on this vehicle (this is not your PIN)": "funkcja niedozwolona w tym pojeździe (to nie PIN)",
   "auto occupata ⏳ (un altro comando è in corso) — riprova tra qualche secondo": "samochód zajęty ⏳ (trwa inne polecenie) — spróbuj ponownie za chwilę",
+  "Set scheduled departure": "Ustaw harmonogram odjazdu",
+  "Set scheduled charging": "Ustaw harmonogram ładowania",
   "comando accettato ✅": "polecenie przyjęte ✅",
   "comando accettato": "polecenie przyjęte",
   "taskId non valido ❌ (serve un taskId benedetto da checkPassword)": "nieprawidłowy taskId ❌ (wymagany taskId potwierdzony przez checkPassword)",

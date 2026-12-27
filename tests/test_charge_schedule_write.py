@@ -72,10 +72,14 @@ async def test_service_sends_local_schedule_and_updates_preferences(
 
     async def send(key, params=None):
         sent.append((key, params))
-        return "sent (test)"
+        return (
+            "Set scheduled charging: HTTP 200 A00079 — "
+            "comando accettato ✅"
+        )
 
     monkeypatch.setattr(coordinator, "async_send_command", send)
     monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
+    hass.config.language = "en-US"
     device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
 
     response = await hass.services.async_call(
@@ -92,7 +96,10 @@ async def test_service_sends_local_schedule_and_updates_preferences(
     )
     await hass.async_block_till_done()
 
-    assert response == {"result": "sent (test)"}
+    assert response == {
+        "result": "Set scheduled charging: HTTP 200 A00079 — "
+        "Command accepted ✅"
+    }
     assert sent == [("ricarica_prog_on", {
         "mainSwitch": 1,
         "chargeAppointPlans": [{
