@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
     ENTITY_ID_FORMAT,
     RestoreSensor,
     SensorDeviceClass,
+    SensorEntity,
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -39,8 +40,9 @@ from homeassistant.util import dt as dt_util
 from .status_translation import translate_status
 
 from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
-from .coordinator import SENSORS
+from .coordinator import SENSORS, is_reduced_snapshot
 from .entity import Omoda9Entity, in_zona_casa
+from .naming import ID_PREFIX
 
 
 # ───────────────────────── sensori "realtime" (Round B) ─────────────────────────
@@ -104,6 +106,9 @@ class _RtSpec:
     # a "sconosciuto", NON si tiene l'ultimo noto. Senza questo flag «Tempo di ricarica
     # residuo» restava a 120 min per ore ad auto scollegata (fuorviante).
     volatile: bool = False
+    # A counter that can only grow (the odometer). A value below the last known one is an
+    # older snapshot served again, not a reading: the last known value is kept.
+    never_decreases: bool = False
     # Unit that depends on the model, for a field that means different things on different cars.
     # Pairs (lower-case prefix of the vehicle model, unit), first match wins; no match keeps
     # `unit`. Fails open: a model nobody has measured keeps the behaviour it always had.
@@ -349,7 +354,7 @@ _RT_SENSORS: list[_RtSpec] = [
             DIST, MIGLIA, MEAS, "mdi:map-marker-distance", diag=True, precision=0,
             compute=_cruise_range_miglia),
     _RtSpec("odometro", "Odometro", "odometer",
-            DIST, KM, TOTAL, "mdi:counter"),
+            DIST, KM, TOTAL, "mdi:counter", never_decreases=True),
     _RtSpec("km_ibrido", "Chilometraggio ibrido", "hybridMileage",
             DIST, KM, TOTAL, "mdi:counter", diag=True),
     # electricRange is NOT the remaining electric range (that is pureElectricRange): on the
@@ -459,8 +464,12 @@ def _rt(coord, field: str | tuple[str, ...]) -> str | None:
     """Valore grezzo del campo realtime, o None se assente/vuoto.
 
     Con una tupla di nomi alternativi vince il PRIMO presente e valorizzato: serve ai
-    modelli che chiamano la stessa grandezza in modo diverso (BEV vs PHEV)."""
+    modelli che chiamano la stessa grandezza in modo diverso (BEV vs PHEV).
+
+    A reduced snapshot (see `is_reduced_snapshot`) has no value for any field."""
     rt = coord.data.get("realtime") or {}
+    if is_reduced_snapshot(rt):
+        return None
     for nome in ((field,) if isinstance(field, str) else field):
         v = rt.get(nome)
         if v is not None and str(v).strip() not in ("", "None"):
@@ -503,6 +512,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito comando", "cmd_status", "cmd_status", "mdi:car-cog"))
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito sveglia", "wake_status", "wake_status", "mdi:car-connected"))
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito sonda posizione", "probe_status", "probe_status", "mdi:crosshairs-gps"))
+    ents.append(FunctionPermissionsSensor(coord))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultimo contatto", "lastseen", "last_seen", "mdi:car-clock"))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultima sveglia", "wake_ts", "last_wake", "mdi:car-clock"))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultima posizione", "pos_fix", "last_pos_fix", "mdi:map-marker-clock"))
@@ -599,7 +609,7 @@ class Omoda9Battery(_Omoda9RestoreSensor):
 
     def _live_value(self):
         rt = self.coordinator.data.get("realtime") or {}
-        if "dumpEnergy" not in rt:
+        if "dumpEnergy" not in rt or is_reduced_snapshot(rt):
             return None
         # frame degradato (0 km di autonomia elettrica): la percentuale che porta non è una
         # lettura → tieni l'ultimo valore noto. Vedi _frame_batteria_degradato.
@@ -797,6 +807,8 @@ class Omoda9RealtimeSensor(_Omoda9RestoreSensor):
         # campo CALCOLATO da più field realtime (es. autonomia totale = elettrica + benzina)
         if self._spec.compute is not None:
             rt = self.coordinator.data.get("realtime") or {}
+            if is_reduced_snapshot(rt):
+                return None
             val = self._spec.compute(rt)
             return None if (val is None or val in self._spec.invalid) else val
         raw = _rt(self.coordinator, self._spec.field)
@@ -817,7 +829,29 @@ class Omoda9RealtimeSensor(_Omoda9RestoreSensor):
         # segnaposto "nessuna lettura" (es. HV spenta) → None ⇒ resta l'ultimo valore noto
         if val in self._spec.invalid:
             return None
+        if self._spec.never_decreases and self._is_below_last_known(val):
+            return None
         return val * self._spec.scale if self._spec.scale is not None else val
+
+    def _is_below_last_known(self, value: float) -> bool:
+        """Tell whether a reading of a growing counter is lower than what is already known.
+
+        It exists for the snapshot served after sleep that is not recognised by shape, for
+        example the first one after Home Assistant restarts: the odometer it carries is the one
+        of a previous stop, and a counter that only grows must not follow it down.
+
+        Args:
+            value: The reading just parsed, in the unit the car sends (km for the odometer).
+
+        Returns:
+            True when a last known value exists (read in this run, or restored at startup) and
+            `value` is lower. False when nothing is known yet or the known value is not a number.
+        """
+        last_known = self._ultimo_noto if self._ultimo_noto is not None else self._restored
+        try:
+            return value < float(last_known)
+        except (TypeError, ValueError):
+            return False
 
 
 class Omoda9SessionStatus(_Omoda9RestoreSensor):
@@ -829,6 +863,59 @@ class Omoda9SessionStatus(_Omoda9RestoreSensor):
 
     def _live_value(self):
         return self.coordinator.data.get("session_detail") or None
+
+
+class FunctionPermissionsSensor(Omoda9Entity, SensorEntity):
+    """What the manufacturer allows on this car, function by function.
+
+    It exists because a refused command used to be visible only at the moment it failed. The
+    state is the number of functions known as not authorised; the attributes name them, and
+    name the authorised ones too, so the owner can read the whole picture when wanted.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:shield-car"
+
+    def __init__(self, coord) -> None:
+        """Create the sensor.
+
+        Args:
+            coord: The coordinator of the vehicle this sensor describes.
+        """
+        super().__init__(coord, "Omoda9 Functions not authorised", "function_permissions",
+                         object_id=f"{ID_PREFIX}_functions_not_authorised", entity_id_format=ENTITY_ID_FORMAT,
+                         translation_key="functions_not_authorised")
+
+    def _names(self, entries: list[dict]) -> list[str]:
+        """Return the names of the functions in `entries`, in the language of Home Assistant.
+
+        Args:
+            entries: Dicts as `function_permissions` returns them, each with a `name`.
+        """
+        language = self.coordinator.hass.config.language
+        return [translate_status(entry["name"], language) for entry in entries]
+
+    @property
+    def native_value(self) -> int:
+        """Number of functions the car refused or the permission list denies."""
+        report = self.coordinator.function_permissions()
+        return len(report["refused"]) + len(report["denied"])
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """The functions by group, plus when each observed refusal is tried again."""
+        report = self.coordinator.function_permissions()
+        language = self.coordinator.hass.config.language
+        return {
+            "refused_by_the_car": self._names(report["refused"]),
+            "denied_by_the_permission_list": self._names(report["denied"]),
+            "authorised": self._names(report["allowed"]),
+            "not_known_yet": self._names(report["not_known"]),
+            "retried_after": {
+                translate_status(entry["name"], language): dt_util.utc_from_timestamp(entry["retry_after"]).date().isoformat()
+                for entry in report["refused"]
+            },
+        }
 
 
 class Omoda9TextSensor(_Omoda9RestoreSensor):

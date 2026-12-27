@@ -306,6 +306,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Ponów funkcje nieautoryzowane"
+      },
       "refresh_location": {
         "name": "Odśwież pozycję"
       },
@@ -428,6 +431,9 @@
       },
       "away_charging_energy": {
         "name": "Energia ładowania poza domem"
+      },
+      "functions_not_authorised": {
+        "name": "Funkcje nieautoryzowane"
       },
       "command_result": {
         "name": "Wynik polecenia"
