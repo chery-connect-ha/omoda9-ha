@@ -228,6 +228,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not ok:
         raise ConfigEntryNotReady(detail)
 
+    # Before the platforms: an entity whose command this car refuses is created unavailable.
+    await coordinator.async_load_refusals()
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
     # Card Lovelace: registrata una volta sola (no-op dal secondo veicolo in poi).
@@ -322,3 +325,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # ripulire. (L'unico uso legittimo dell'ambiente resta quello EFFIMERO dei
         # sottoprocessi di login, che vive e muore con la singola chiamata.)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete what the integration saved for a vehicle that is being removed.
+
+    Args:
+        hass: The Home Assistant instance.
+        entry: The config entry being removed.
+    """
+    from homeassistant.helpers.storage import Store
+
+    from .coordinator import refusal_store_key
+
+    await Store(hass, 1, refusal_store_key(entry.entry_id)).async_remove()

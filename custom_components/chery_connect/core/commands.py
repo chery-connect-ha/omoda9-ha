@@ -960,3 +960,31 @@ if __name__ == "__main__":
     # Diagnostica: elenca i comandi (NON invia nulla).
     for k, v in COMMANDS:
         print(f"{k:22s} {(v.get('path') or v.get('endpoint','')):28s} {v['body']}")
+
+
+def permission_outlook(command: dict, perms: dict | None) -> str | None:
+    """Say whether the vehicle's permission list condemns a catalogue command, without sending it.
+
+    It exists so that the owner can be shown, function by function, what the manufacturer
+    allows on the car. It applies the same steps `send` applies before a request leaves (choice
+    of the open door, pruning, verdict), on a copy of the catalogue body, so the two cannot
+    disagree about a command sent as the catalogue describes it.
+
+    Args:
+        command: One entry of `COMMANDS` (the dict, not the key).
+        perms: The vehicle's permission list as `permessi.leggi` returns it (entry number to
+            0 or 1). None or empty means the list was not read: nothing is condemned.
+
+    Returns:
+        The sentence `send` would warn with when the command is refused whatever is done, or
+        None when the list does not condemn it. None is also the answer when nothing is known.
+    """
+    if not perms:
+        return None
+    if command.get("path"):
+        return permessi.MSG_CATEGORIA_NEGATA if permessi.categoria_chiusa(command.get("categoria"), perms) else None
+    endpoint = command.get("endpoint")
+    if not endpoint:
+        return None
+    endpoint, _body, _skipped, _note = permessi.adatta(endpoint, dict(command.get("body") or {}), perms)
+    return permessi.verdetto(endpoint, perms)

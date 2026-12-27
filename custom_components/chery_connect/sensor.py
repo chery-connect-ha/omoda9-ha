@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
     ENTITY_ID_FORMAT,
     RestoreSensor,
     SensorDeviceClass,
+    SensorEntity,
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -41,6 +42,7 @@ from .status_translation import translate_status
 from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
 from .coordinator import SENSORS, is_reduced_snapshot
 from .entity import Omoda9Entity, in_zona_casa
+from .naming import ID_PREFIX
 
 
 # ───────────────────────── sensori "realtime" (Round B) ─────────────────────────
@@ -489,6 +491,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito comando", "cmd_status", "cmd_status", "mdi:car-cog"))
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito sveglia", "wake_status", "wake_status", "mdi:car-connected"))
     ents.append(Omoda9TextSensor(coord, "Omoda9 Esito sonda posizione", "probe_status", "probe_status", "mdi:crosshairs-gps"))
+    ents.append(FunctionPermissionsSensor(coord))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultimo contatto", "lastseen", "last_seen", "mdi:car-clock"))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultima sveglia", "wake_ts", "last_wake", "mdi:car-clock"))
     ents.append(Omoda9TimestampSensor(coord, "Omoda9 Ultima posizione", "pos_fix", "last_pos_fix", "mdi:map-marker-clock"))
@@ -827,6 +830,59 @@ class Omoda9SessionStatus(_Omoda9RestoreSensor):
 
     def _live_value(self):
         return self.coordinator.data.get("session_detail") or None
+
+
+class FunctionPermissionsSensor(Omoda9Entity, SensorEntity):
+    """What the manufacturer allows on this car, function by function.
+
+    It exists because a refused command used to be visible only at the moment it failed. The
+    state is the number of functions known as not authorised; the attributes name them, and
+    name the authorised ones too, so the owner can read the whole picture when wanted.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:shield-car"
+
+    def __init__(self, coord) -> None:
+        """Create the sensor.
+
+        Args:
+            coord: The coordinator of the vehicle this sensor describes.
+        """
+        super().__init__(coord, "Omoda9 Functions not authorised", "function_permissions",
+                         object_id=f"{ID_PREFIX}_functions_not_authorised", entity_id_format=ENTITY_ID_FORMAT,
+                         translation_key="functions_not_authorised")
+
+    def _names(self, entries: list[dict]) -> list[str]:
+        """Return the names of the functions in `entries`, in the language of Home Assistant.
+
+        Args:
+            entries: Dicts as `function_permissions` returns them, each with a `name`.
+        """
+        language = self.coordinator.hass.config.language
+        return [translate_status(entry["name"], language) for entry in entries]
+
+    @property
+    def native_value(self) -> int:
+        """Number of functions the car refused or the permission list denies."""
+        report = self.coordinator.function_permissions()
+        return len(report["refused"]) + len(report["denied"])
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """The functions by group, plus when each observed refusal is tried again."""
+        report = self.coordinator.function_permissions()
+        language = self.coordinator.hass.config.language
+        return {
+            "refused_by_the_car": self._names(report["refused"]),
+            "denied_by_the_permission_list": self._names(report["denied"]),
+            "authorised": self._names(report["allowed"]),
+            "not_known_yet": self._names(report["not_known"]),
+            "retried_after": {
+                translate_status(entry["name"], language): dt_util.utc_from_timestamp(entry["retry_after"]).date().isoformat()
+                for entry in report["refused"]
+            },
+        }
 
 
 class Omoda9TextSensor(_Omoda9RestoreSensor):

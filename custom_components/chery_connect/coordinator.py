@@ -30,6 +30,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_inter
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .refusals import NOT_AUTHORISED_CODE, RefusalMemory
 from .const import (
     DOMAIN, CAR_SEED, DEFAULT_AWAKE_WINDOW, DEFAULT_SESSION_EVERY, CERT_FILES,
     CONF_VIN, CONF_TUSERID, CONF_PIN, CONF_EMAIL, CONF_CERTS_SRC,
@@ -119,6 +120,15 @@ def is_reduced_snapshot(realtime_frame) -> bool:
 
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def refusal_store_key(entry_id: str) -> str:
+    """Name of the storage file that holds the refused commands of one config entry.
+
+    Args:
+        entry_id: Id of the config entry, one per vehicle.
+    """
+    return f"{DOMAIN}.{entry_id}.refused_commands"
 
 
 def _derive_brand(text: str | None) -> str:
@@ -334,6 +344,10 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         self.awake_window = DEFAULT_AWAKE_WINDOW
         # per-entry storage (token + certs) nella config dir di HA
         self.token_path = hass.config.path(f"{DOMAIN}_{self.vin}_token.json")
+        # Commands this car refuses as not authorised. Empty until `async_load_refusals`
+        # runs, so nothing is disabled before the saved records are read.
+        self.refusals = RefusalMemory("")
+        self._refusal_store = None
         self.certs_dir = hass.config.path(f"{DOMAIN}_{self.vin}_certs")
         self.certs_src = cfg.get(CONF_CERTS_SRC) or ""
         self.tsp_host = cfg[CONF_TSP_HOST]
@@ -506,6 +520,111 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                        f"(oppure indica una cartella in certs_src).")
 
     # ───────────────── ciclo di vita MQTT auto ─────────────────
+    async def async_load_refusals(self) -> None:
+        """Read back the commands this car refused as not authorised in earlier runs.
+
+        It exists so that the entities are already unavailable when they are created, instead
+        of becoming so only after the same refusal is observed again."""
+        from homeassistant.helpers.storage import Store
+        from homeassistant.loader import async_get_integration
+
+        integration = await async_get_integration(self.hass, DOMAIN)
+        self._refusal_store = Store(self.hass, 1, refusal_store_key(self.entry.entry_id))
+        saved = await self._refusal_store.async_load()
+        self.refusals = RefusalMemory(str(integration.version or ""), saved if isinstance(saved, dict) else None)
+
+    def is_command_refused(self, command_key: str) -> bool:
+        """Tell whether this car is known to refuse a command as not authorised.
+
+        Args:
+            command_key: Key of the command in the catalogue, for example `defrost_lunotto`.
+
+        Returns:
+            True while a refusal is on record and believed (see `RefusalMemory.is_refused`).
+        """
+        return self.refusals.is_refused(command_key, time.time())
+
+    def function_permissions(self) -> dict[str, list[dict]]:
+        """List the catalogue functions by what is known of their permission on this car.
+
+        It exists for the owner who wants to see what the manufacturer allows: the refusals
+        observed so far, what the permission list denies, and what it allows. The "off" half
+        of each on/off pair is left out, since it follows the "on" half.
+
+        Returns:
+            Four lists of dicts, under `refused` (the car answered "not authorised"; each dict
+            also carries `since` and `retry_after`, Unix seconds), `denied` (the permission
+            list condemns the command, not yet tried), `allowed` (the list does not condemn it)
+            and `not_known` (the list has not been read yet, which happens at the first
+            command). Every dict has `key` (catalogue key) and `name` (catalogue name).
+        """
+        from .core import commands as CMD
+        from .refusals import REFUSAL_TTL_S
+
+        perms = self.ctx.permessi
+        report: dict[str, list[dict]] = {"refused": [], "denied": [], "allowed": [], "not_known": []}
+        for command_key, command in CMD.COMMANDS:
+            if command_key.endswith("_off") or command_key == "ricarica_stop":
+                continue
+            entry = {"key": command_key, "name": command.get("name", command_key)}
+            if self.is_command_refused(command_key):
+                refused_at = self.refusals.records[command_key]["at"]
+                report["refused"].append({**entry, "since": refused_at, "retry_after": refused_at + REFUSAL_TTL_S})
+            elif not perms:
+                report["not_known"].append(entry)
+            elif CMD.permission_outlook(command, perms):
+                report["denied"].append(entry)
+            else:
+                report["allowed"].append(entry)
+        return report
+
+    @callback
+    def _note_command_outcome(self, command_key: str, params: dict | None, error: Exception | None) -> None:
+        """Keep the refusal memory in step with what the car has just answered.
+
+        Only a command sent with its catalogue body counts: with `params` the refusal can be
+        about the values (a charging plan the car does not accept), not about the function.
+
+        Args:
+            command_key: Key of the command that was sent.
+            params: Overrides of the catalogue body the caller passed, or None.
+            error: What the send raised, or None when the car accepted the command.
+        """
+        if params:
+            return
+        if error is None:
+            changed = self.refusals.forget(command_key)
+        elif getattr(error, "code", None) == NOT_AUTHORISED_CODE:
+            self.refusals.remember(command_key, time.time())
+            changed = True
+            _LOGGER.warning("[cmd] %s: not authorised on this car; its controls are disabled until the refusal expires", command_key)
+        else:
+            changed = False
+        if not changed:
+            return
+        if self._refusal_store is not None:
+            self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
+        self.async_update_listeners()
+
+    async def async_retry_refused_functions(self) -> int:
+        """Forget every remembered refusal, so that the refused controls can be tried again.
+
+        It exists for the owner who knows a permission has changed (a subscription renewed, a
+        function enabled by the dealer) and does not want to wait for the refusal to expire.
+        Nothing is sent to the car: the controls become available, and the next press of each
+        is a real attempt. A function still refused is remembered again at that press.
+
+        Returns:
+            How many refusals were forgotten.
+        """
+        forgotten_count = self.refusals.forget_all()
+        if forgotten_count:
+            _LOGGER.info("[cmd] %d remembered refusal(s) forgotten on request: their controls can be tried again", forgotten_count)
+            if self._refusal_store is not None:
+                self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
+            self.async_update_listeners()
+        return forgotten_count
+
     async def async_start(self) -> None:
         """Avvia la connessione MQTT all'auto (paho gira in un thread proprio)."""
         await self.async_setup_diag()
@@ -1284,6 +1403,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             # catene di `if` scritte a mano, e quella del fallback classificava come «PIN
             # errato» rifiuti che erano di permessi o di sessione.
             self._instrada_rimedio(err)
+            self._note_command_outcome(key, params, err)
             raise
         finally:
             # invio non andato a buon fine (errore, cancellazione, arresto): libera lo slot.
@@ -1296,6 +1416,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                               duration_ms=int((time.monotonic() - t0) * 1000), result=res)
         # comando riuscito → un eventuale avviso "PIN errato" non ha più ragione d'essere
         self._clear_pin_issue()
+        self._note_command_outcome(key, params, None)
 
         async def _hold_then_release() -> None:
             try:
