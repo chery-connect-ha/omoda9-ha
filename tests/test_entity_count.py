@@ -22,8 +22,8 @@ from custom_components.chery_connect.const import (
     PLATFORMS,
 )
 
-# Ripartizione attesa, verificata dal vivo (v1.5.24, 2026-07-06 → 105 entità, 0 unavailable).
-# Modificare questi numeri è una DECISIONE: va fatto insieme al changelog e alle note.
+# Expected per-platform entity distribution; the integration setup test verifies registered states.
+# Intentional count changes are documented below and in the changelog.
 #
 # 2026-08-10 → 106: aggiunto `switch.chery_connect_windshield_defog` (disappannamento del
 # parabrezza dal clima, campo `fWinHeatingState`, voce di permesso 2045). È una entità IN PIÙ e
@@ -37,14 +37,14 @@ ATTESO = {
     "binary_sensor": 27,
     "sensor": 44,
     "button": 17,
-    "switch": 18,
+    "switch": 26,
     "cover": 3,
     "number": 2,
     "climate": 1,
     "lock": 1,
     "device_tracker": 1,
     "text": 1,
-    "time": 1,
+    "time": 2,
 }
 # 107 -> 110 il 2026-08-24: portati dalla linea fork i due contatori di energia di ricarica
 # (casa/fuori) e il binary sensor "A casa". Cambiamento DELIBERATO e annunciato: questo numero
@@ -79,11 +79,10 @@ ATTESO = {
 # cloud API; no periodic requests and no vehicle wake-up command.
 # 113 -> 114 on 2026-12-16: `sensor.chery_connect_scheduled_departure_days` displays the
 # departure weekdays as their own entity; it reuses the already-read plan and adds no API calls.
-# 114 -> 115 on 2026-12-27: `sensor.chery_connect_functions_not_authorised`, the diagnostic
-# sensor that lists what the manufacturer allows and refuses on the car.
-# 115 -> 116 on 2026-12-27: `button.chery_connect_retry_functions_not_authorised`, the diagnostic
-# button that forgets the remembered refusals so the refused controls can be tried again.
-TOTALE_ATTESO = 116
+# 114 -> 123: departure schedule controls (main switch, 7 weekday switches and local time).
+# Weekday/time entities only store preferences; the main switch sends the composed plan.
+# 123 -> 125: two refusal controls remain after merging the later permission-denial changes.
+TOTALE_ATTESO = 125
 
 
 def test_totale_dichiarato_coerente():
@@ -134,7 +133,10 @@ def test_pulsanti_dal_catalogo_comandi(core):
     orfani = COMMANDS_AS_RICH_ENTITY - catalogo
     assert not orfani, f"comandi 'ricchi' che non esistono nel catalogo: {orfani}"
 
-    pulsanti = catalogo - COMMANDS_AS_RICH_ENTITY
+    pulsanti = {
+        key for key, spec in commands.COMMANDS
+        if key not in COMMANDS_AS_RICH_ENTITY and not spec.get("service_only")
+    }
     assert len(pulsanti) == 10, (
         f"i pulsanti generati dal catalogo sono {len(pulsanti)}, attesi 10. "
         f"Se hai aggiunto un comando, valuta se va in COMMANDS_AS_RICH_ENTITY "

@@ -141,17 +141,18 @@ def probe_once(ctx, publish, force=False, on_data=None):
         if online:
             publish("🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia!")
             return {"ok": True, "online": True, "got_data": got_data,
-                    "codes": [c1, c2, c3], "rich": rich}
+                    "got_realtime": got1, "codes": [c1, c2, c3], "rich": rich}
 
         if got_data:
             publish("🟡 Sonda: il cloud ha restituito dati, ma l'auto risulta offline")
-            return {"ok": True, "online": False, "got_data": True,
+            return {"ok": True, "online": False, "got_data": True, "got_realtime": got1,
                     "codes": [c1, c2, c3], "rich": rich}
 
         publish(f"🟡 Sonda: ancora niente posizione ad auto sveglia "
                 f"(realtime={c1} [{codes.meaning(c1)}], location={c2}, travel={c3}). "
                 "Confermato: serve un altro passo")
-        return {"ok": True, "online": False, "got_data": False, "codes": [c1, c2, c3]}
+        return {"ok": True, "online": False, "got_data": False, "got_realtime": False,
+                "codes": [c1, c2, c3]}
     except Exception as e:
         publish(f"⚠️ Sonda errore: {type(e).__name__}: {e}")
         return {"ok": False, "reason": "exception", "error": str(e)}

@@ -28,6 +28,30 @@ def local_minutes_to_api(minutes: int, *, preserve_midnight: bool = False) -> tu
     return total % 1440, total // 1440
 
 
+def normalize_weekdays(days: object) -> list:
+    """Convert a seven-slot 0/1 weekday mask to Monday-based weekday numbers."""
+    if not isinstance(days, list):
+        return []
+    if len(days) == 7:
+        flags = []
+        for day in days:
+            if isinstance(day, bool):
+                flags.append(int(day))
+                continue
+            try:
+                number = int(day)
+            except (TypeError, ValueError):
+                break
+            if number not in (0, 1) or str(day).strip() not in (
+                str(number), f"{number}.0"
+            ):
+                break
+            flags.append(number)
+        else:
+            return [index + 1 for index, enabled in enumerate(flags) if enabled]
+    return list(days)
+
+
 def shift_weekdays(days: list, day_shift: int) -> list:
     """Shift weekday numbers (Monday=1) while leaving malformed values untouched."""
     if not day_shift or not days:

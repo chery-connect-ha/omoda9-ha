@@ -105,6 +105,15 @@ def test_i_giorni_diventano_leggibili(sensore):
     assert attrs["giorni_testo"] == "lun, mar, mer, gio, ven"
 
 
+def test_il_mask_settimanale_diventa_giorno_locale(sensore):
+    piano = dict(PIANO_REALE, travelDate=[1, 0, 0, 0, 0, 0, 0])
+
+    attrs = _con(sensore, piano).extra_state_attributes
+
+    assert attrs["giorni"] == [1]
+    assert attrs["giorni_testo"] == "lun"
+
+
 def test_nuova_entita_mostra_i_giorni_locali(sensore, monkeypatch):
     from custom_components.chery_connect import time_conversion
     from custom_components.chery_connect.sensor import Omoda9DepartureDays

@@ -81,6 +81,7 @@ CATEGORIA = {
     "skylightControl": 207,
     "chargeStartStopControl": 220,
     "chargeAppointControl": 213,
+    "appointmentTravel": 212,
     "findCar": 202,
     "vehicleLocation": 211,
 }
@@ -391,11 +392,10 @@ def categoria_chiusa(categoria: int | None, perms: dict) -> bool:
 # 7 giorni e la 212 solo il personalizzato. Per questo la tabella è per-endpoint e non una regola.
 CICLO = {
     "chargeAppointControl": (2131, 2132, "cycleData"),
+    "appointmentTravel": (2121, 2122, "travelWeekday"),
 }
-# NB `appointmentTravel` non compare: non esiste un comando con quell'endpoint — il piano di
-# partenza programmata è di sola lettura (`sensor.py`). Le sue voci restano però interessanti e
-# vanno conservate qui: (2121 «ciclo personalizzato», 2122 «7 giorni», campo `travelWeekday`),
-# con la polarità INVERTITA rispetto alla ricarica e identica su entrambe le auto conosciute.
+# The endpoint-specific permission IDs differ from scheduled charging: 2121 authorizes selected
+# weekdays and 2122 authorizes all seven days on the measured vehicles.
 
 
 def _giorni(body: dict, campo: str) -> list | None:

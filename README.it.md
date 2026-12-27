@@ -32,7 +32,7 @@ L'integrazione passa al suo nome definitivo, **Chery Connect** (dominio `chery_c
 
 ## Cosa puoi fare
 
-Circa **105 entità**, in breve:
+Circa **123 entità**, in breve:
 
 - **Stato dell'auto** — porte, serrature, baule, cofano, finestrini, tetto,
   clima, riscaldamento/ventilazione dei sedili, antifurto e altro, come entità
@@ -47,6 +47,38 @@ Circa **105 entità**, in breve:
   agiscono davvero sull'auto.
 - **Ricarica** — avvio e arresto, ricarica programmata con orario di inizio e
   durata, stato della carica e tempo residuo.
+  L'azione `chery_connect.set_charging_schedule` può anche inviare l'orario
+  locale, la durata e lo stato attivo; usa tutti e sette i giorni:
+  ```yaml
+  action: chery_connect.set_charging_schedule
+  data:
+    device_id: YOUR_VEHICLE_DEVICE_ID
+    enabled: true
+    start_time: "08:00:00"
+    duration_minutes: 360
+  ```
+  L'entità della durata è espressa in ore con intervalli di 0,25 (`1,25` = 1 h 15 min).
+  L'azione accetta `duration_minutes` a intervalli di 15 minuti, da 15 a 1.425.
+- **Partenza programmata** — configura l'orario locale e i giorni tramite le
+  entità, poi usa l'interruttore per inviare il programma. Orario e giorni sono
+  sincronizzati dallo snapshot realtime e mostrati nell'ora locale di Home
+  Assistant. È disponibile anche l'azione `chery_connect.set_departure_schedule`
+  per invii immediati, con soli campi strutturati. `travel_time` è l'orario API
+  espresso in minuti, calcolato come `ora * 60 + minuto`, non `HH:MM` locale.
+  Nei test invernali confermati, `0` ha prodotto 01:00 e `60` 02:00 locali.
+  `mainSwitcher` controlla il programma generale. `switcher` è obbligatorio ma il
+  suo effetto non è noto; l'entità invia `1`. La risposta `A00079` conferma solo
+  l'accettazione: verificare il risultato nell'app dell'auto. VIN, taskId,
+  sequenza e firma sono generati dall'integrazione. Esempio di azione strutturata:
+  ```yaml
+  action: chery_connect.set_departure_schedule
+  data:
+    device_id: YOUR_VEHICLE_DEVICE_ID
+    main_switcher: true
+    travel_time: 0
+    switcher: true
+    travel_weekday: [1, 2, 3, 4, 5]
+  ```
 - **Notifiche** — blueprint opzionale per un avviso quando un comando fallisce.
 
 ## Installazione

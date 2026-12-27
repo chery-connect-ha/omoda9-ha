@@ -13,8 +13,8 @@ def _first_plan(schedule: object) -> dict | None:
     return plans[0]
 
 
-def cloud_charge_duration_hours(schedule: object) -> int | None:
-    """Return a whole-hour duration accepted by the charge-duration entity."""
+def cloud_charge_duration_minutes(schedule: object) -> int | None:
+    """Return a valid quarter-hour duration accepted by the charge-duration entity."""
     plan = _first_plan(schedule)
     if plan is None:
         return None
@@ -22,10 +22,7 @@ def cloud_charge_duration_hours(schedule: object) -> int | None:
         minutes = int(plan["timeConsuming"])
     except (KeyError, TypeError, ValueError):
         return None
-    if minutes <= 0 or minutes % 60 != 0:
-        return None
-    hours = minutes // 60
-    return hours if 1 <= hours <= 12 else None
+    return minutes if 15 <= minutes <= 1425 and minutes % 15 == 0 else None
 
 
 def cloud_charge_start_minutes(schedule: object) -> int | None:

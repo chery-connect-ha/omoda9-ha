@@ -50,8 +50,23 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 
 ### 🇮🇹 Italiano
 
+- **La ricarica programmata si può inviare anche con un'azione.** `chery_connect.set_charging_schedule`
+  accetta stato attivo, orario locale e durata in minuti, converte l'orario nel clock API e invia la
+  durata come `timeConsuming`. La durata si imposta a intervalli di 15 minuti fino a 1.425 minuti,
+  compatibile con il piano da 22:00 a 21:45 del giorno seguente mostrato nell'app Omoda. Il piano
+  viene applicato a tutti e sette i giorni. L'entità della durata è espressa in ore con passi da
+  0,25 h. Dopo l'accettazione, Home Assistant aggiorna le entità.
+
+- **La partenza programmata si configura con entità di Home Assistant.** Imposta l'orario locale
+  e i giorni della settimana, poi attiva o disattiva l'interruttore del programma per inviare i
+  valori all'auto. Il programma letto dall'auto aggiorna orario e giorni; la conversione tiene
+  conto del fuso locale e dei cambi di giorno. L'azione `chery_connect.set_departure_schedule`
+  resta disponibile con campi strutturati; non accetta più un `payload` grezzo. Il campo
+  `switcher` del piano viene inviato come `1`: è obbligatorio, ma il suo effetto non è noto.
+  L'accettazione del comando non dimostra che l'auto abbia applicato il programma.
+
+- **Il pulsante di aggiornamento del piano sincronizza anche durata e orario.** Dopo la lettura del piano dalla nuvola, `number.chery_connect_charge_duration` e `time.chery_connect_charge_start_time` ricevono i valori del primo piano, convertendo l'orario nel fuso locale di Home Assistant. La durata è espressa in minuti e deve essere un multiplo di 15 compreso fra 15 e 1.425. Una nuova lettura sostituisce i valori locali; le modifiche manuali restano finché non arriva un nuovo snapshot.
 - **L'integrazione ora è Chery Connect, dominio `chery_connect`, e ogni veicolo passa lì.** Il Marketplace non aggiorna un'integrazione installata a un altro dominio, quindi da `omoda9` il passaggio avviene in due metà: installi la 1.14.0 e confermi il passaggio in Impostazioni, Riparazioni, che consegna il veicolo; poi, nel Marketplace, rimuovi Omoda 9 / Jaecoo (è permesso quando la voce vecchia non c'è più) e scarichi questa versione dalla stessa scheda. Riavvia subito: se prima del riavvio Home Assistant ti chiede di rifare l'accesso, non farlo. **Non lasciare mai che il Marketplace elimini la configurazione al posto tuo**: cancellerebbe le entità. Entity_id, storico, dispositivo e accesso passano di qua. Da `omoda_jaecoo`, questa versione si installa accanto alla vecchia integrazione e propone il passaggio in «Aggiungi integrazione». **Da sistemare a mano:** le automazioni che chiamano servizi (`omoda9.*` diventa `chery_connect.*`) e i blueprint inclusi, da reimportare da `blueprints/automation/chery_connect/`. Guida (in inglese): `docs/migrating-to-chery-connect.md`. *Il passaggio da `omoda9` è stato provato su un'installazione vera il 21 novembre 2026. Quello da `omoda_jaecoo` attraverso il Marketplace è stato fatto da un proprietario su una Jaecoo 7 PHEV, dalla 1.8.1, e riferito il 20 dicembre 2026 con lo storico conservato.*
-- **Il pulsante di aggiornamento del piano sincronizza anche durata e orario.** Dopo la lettura del piano dalla nuvola, `number.chery_connect_charge_duration` e `time.chery_connect_charge_start_time` ricevono i valori del primo piano, convertendo l'orario nel fuso locale di Home Assistant. Una nuova lettura sostituisce i valori locali; le modifiche manuali restano finché non arriva un nuovo snapshot. Quando si imposta `switch.chery_connect_scheduled_charging` su On o Off, il piano inviato usa questi valori aggiornati. Durata non valida o non espressa in ore intere viene ignorata.
 
 - **L'integrazione ora è Chery Connect, dominio `chery_connect`, e ogni veicolo passa lì.** Il Marketplace non aggiorna un'integrazione installata a un altro dominio, quindi da `omoda9` il passaggio avviene in due metà: installi la 1.14.0 e confermi il passaggio in Impostazioni, Riparazioni, che consegna il veicolo; poi, nel Marketplace, rimuovi Omoda 9 / Jaecoo (è permesso quando la voce vecchia non c'è più) e scarichi questa versione dalla stessa scheda. Riavvia subito: se prima del riavvio Home Assistant ti chiede di rifare l'accesso, non farlo. **Non lasciare mai che il Marketplace elimini la configurazione al posto tuo**: cancellerebbe le entità. Entity_id, storico, dispositivo e accesso passano di qua. Da `omoda_jaecoo`, questa versione si installa accanto alla vecchia integrazione e propone il passaggio in «Aggiungi integrazione». **Da sistemare a mano:** le automazioni che chiamano servizi (`omoda9.*` diventa `chery_connect.*`) e i blueprint inclusi, da reimportare da `blueprints/automation/chery_connect/`. Guida (in inglese): `docs/migrating-to-chery-connect.md`. *Il passaggio da `omoda9` è stato provato su un'installazione vera il 21 novembre 2026. Quello da `omoda_jaecoo` attraverso il Marketplace è stato fatto da un proprietario su una Jaecoo 7 PHEV, dalla 1.8.1, e riferito il 20 dicembre 2026 con lo storico conservato.*
 
@@ -71,6 +86,22 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 
 - **Una funzione che il costruttore non consente sulla tua auto è non disponibile, invece di fallire quando la premi.** L'integrazione legge l'elenco delle funzioni che il costruttore permette sulla tua auto e lo conserva. Ciò che l'elenco nega (per esempio lo sbrinamento del lunotto o l'avvio della ricarica su una Omoda 5 EV) compare come non disponibile fin dall'inizio: non parte nessuna richiesta, e uno script che accende più cose in fila non fallisce più su quella. Un comando che l'auto rifiuta come "non autorizzato" anche se l'elenco lo permette viene ricordato per 90 giorni, aggiornamenti dell'integrazione compresi, e diventa anch'esso non disponibile. Un nuovo sensore diagnostico, **Funzioni non autorizzate**, elenca ciò che l'auto ha rifiutato, ciò che il suo elenco nega e ciò che consente. Il pulsante diagnostico **Riprova le funzioni non autorizzate** le riapre tutte per un tentativo vero: una funzione che l'auto accetta resta disponibile per sempre, una che rifiuta viene richiusa. Finché l'elenco dell'auto non è noto non si ricorda niente.
 - **Riconfigurare l'integrazione non lascia più un avviso nel registro di Home Assistant.** Ogni volta che cambiavi il PIN, l'email o il telefono, o rifacevi l'accesso, Home Assistant scriveva nel registro che l'integrazione usava un vecchio modo di ricaricarsi, destinato a sparire nelle versioni future. Ora l'integrazione si ricarica nel modo che Home Assistant chiede. Non cambia niente nell'uso: quando salvi le opzioni l'integrazione si ricarica come prima, e solo se hai cambiato qualcosa. Sulle versioni di Home Assistant più vecchie, che il modo nuovo non lo conoscono, resta quello di prima.
+- **Scheduled charging can also be sent with an action.** `chery_connect.set_charging_schedule`
+  accepts the enabled state, a local start time and duration in minutes, converts the time to the
+  API clock and sends the duration as `timeConsuming`. Durations are in 15-minute increments up to
+  1,425 minutes, matching the Omoda app's 22:00-to-21:45-next-day example. The plan applies to all
+  seven weekdays. The duration entity is displayed in hours with 0.25-hour increments. After
+  acceptance, Home Assistant updates its configuration entities.
+
+- **Scheduled departure can now be configured with Home Assistant entities.** Set the local
+  departure time and weekdays, then turn the schedule switch on or off to send those values to
+  the vehicle. A plan read from the vehicle updates the time and weekdays; conversion accounts
+  for the local timezone and weekday rollover. The `chery_connect.set_departure_schedule`
+  action remains available with structured fields and no longer accepts a raw `payload`. The
+  plan's `switcher` is sent as `1`: it is required, but its effect is unknown. Command acceptance
+  does not prove that the vehicle applied the schedule.
+
+- **The schedule refresh button also synchronizes duration and start time.** After reading the plan from the cloud, `number.chery_connect_charge_duration` and `time.chery_connect_charge_start_time` receive the first plan's values, with the start time converted to Home Assistant's local time. Duration is in minutes and must be a multiple of 15 from 15 to 1,425. A new read replaces the local values; manual changes remain until another new snapshot arrives.
 
 - **Un comando rifiutato con "funzione non autorizzata" non costringe più a ricaricare l'integrazione.** L'integrazione legge una volta l'elenco delle funzioni che il costruttore permette sulla tua auto e lo teneva fino al riavvio. Se l'elenco era vecchio, per esempio perché nel frattempo il costruttore aveva tolto lo sbrinamento del lunotto da remoto, "Riscalda tutto" veniva rifiutato per intero, e funzionava solo dopo aver riconfigurato o riavviato. Ora, quando arriva quel rifiuto, l'integrazione rilegge l'elenco e riprova subito, una volta sola, senza le funzioni non permesse. Se l'elenco non è cambiato non riprova, perché il risultato sarebbe lo stesso.
 

@@ -560,6 +560,30 @@
       "scheduled_charging": {
         "name": "Scheduled charging"
       },
+      "scheduled_departure": {
+        "name": "Scheduled departure"
+      },
+      "departure_monday": {
+        "name": "Departure Monday"
+      },
+      "departure_tuesday": {
+        "name": "Departure Tuesday"
+      },
+      "departure_wednesday": {
+        "name": "Departure Wednesday"
+      },
+      "departure_thursday": {
+        "name": "Departure Thursday"
+      },
+      "departure_friday": {
+        "name": "Departure Friday"
+      },
+      "departure_saturday": {
+        "name": "Departure Saturday"
+      },
+      "departure_sunday": {
+        "name": "Departure Sunday"
+      },
       "heat_everything": {
         "name": "Heat everything"
       },
@@ -605,6 +629,9 @@
     "time": {
       "charge_start_time": {
         "name": "Charge start time"
+      },
+      "departure_start_time": {
+        "name": "Departure time"
       }
     }
   }

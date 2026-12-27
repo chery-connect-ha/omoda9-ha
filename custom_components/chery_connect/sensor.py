@@ -43,7 +43,7 @@ from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
 from .coordinator import SENSORS, is_reduced_snapshot
 from .entity import Omoda9Entity, in_zona_casa
 from .naming import ID_PREFIX
-from .time_conversion import api_minutes_to_local, shift_weekdays
+from .time_conversion import api_minutes_to_local, normalize_weekdays, shift_weekdays
 
 
 # ───────────────────────── sensori "realtime" (Round B) ─────────────────────────
@@ -487,8 +487,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     ]
     ents.append(Omoda9Battery(coord))
     ents.append(Omoda9Speed(coord))
-    # Piano di partenza programmata: dato che l'auto ci manda già a ogni sonda e che finora
-    # buttavamo via. Sola lettura — il comando `appointmentTravel` non è implementato.
+    # Scheduled departure readback comes from realtime `appointmentTravelSetVOS`;
+    # writes are handled separately by the set_departure_schedule service.
     ents.append(Omoda9DeparturePlan(coord))
     ents.append(Omoda9DepartureDays(coord))
     # Contatori energia di ricarica casa/fuori (solo BEV: `chargingPower` esiste solo li').
@@ -1004,9 +1004,7 @@ def _piano_partenza(coordinator) -> dict | None:
 
 
 def _giorni_partenza(piano: dict) -> list:
-    giorni = piano.get("travelDate")
-    if not isinstance(giorni, list):
-        return []
+    giorni = normalize_weekdays(piano.get("travelDate", piano.get("travelWeekday")))
     locale = _minuti_locali(piano.get("travelTime"))
     giorno_shift = locale[1] if locale is not None else 0
     return shift_weekdays(giorni, giorno_shift)
@@ -1019,12 +1017,9 @@ def _giorni_partenza_testo(giorni: list, language: str | None) -> str:
 
 
 class Omoda9DeparturePlan(_Omoda9RestoreSensor):
-    """Piano di partenza programmata, letto dall'auto (`appointmentTravelSetVOS`).
+    """Scheduled departure plan read from realtime (`appointmentTravelSetVOS`).
 
-    **Non costa nulla:** il campo arriva già dentro il canale realtime a ogni sonda; finora lo
-    buttavamo via (0 occorrenze di `appointmentTravel` in tutto il package). Questa entità è
-    di sola LETTURA: il comando `appointmentTravel` non è implementato, quindi il piano si
-    imposta ancora dall'app ufficiale.
+    The separate write service uses the confirmed `appointmentTravelAOS` request shape.
 
     ⚠️ **`createTime`/`updateTime`/`id` NON vengono esposti, di proposito.** Sembrano dire
     quando il piano è stato impostato e invece **il backend li rigenera a ogni interrogazione**:

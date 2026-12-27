@@ -15,8 +15,9 @@ import logging
 import os
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+import voluptuous as vol
 
 from .const import DOMAIN, PLATFORMS
 
@@ -222,6 +223,138 @@ async def _async_register_adoption_service(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "recover_legacy_history", _recupera)
 
 
+async def _async_register_departure_service(hass: HomeAssistant) -> None:
+    """Register a device-targeted service for scheduled-departure writes."""
+    if hass.services.has_service(DOMAIN, "set_departure_schedule"):
+        return
+
+    from homeassistant.helpers import config_validation as cv
+    schema = vol.Schema({
+        vol.Required("device_id"): cv.string,
+        vol.Required("main_switcher"): vol.Any(bool, int, str),
+        vol.Required("travel_time"): vol.Any(int, float, str),
+        vol.Required("switcher"): vol.Any(bool, int, str),
+        vol.Required("travel_weekday"): vol.All(cv.ensure_list, [vol.Any(int, str)]),
+    })
+
+    async def _set_departure(call) -> dict:
+        from .core import commands as CMD
+        from .core import departure_schedule
+
+        coordinator = _coordinator_for_device(hass, call.data["device_id"])
+
+        try:
+            payload = departure_schedule.build_params(
+                main_switcher=call.data["main_switcher"],
+                travel_time=call.data["travel_time"],
+                switcher=call.data["switcher"],
+                travel_weekday=call.data["travel_weekday"],
+            )
+        except ValueError as err:
+            raise HomeAssistantError(
+                f"Invalid scheduled-departure request: {err}"
+            ) from err
+
+        try:
+            result = await coordinator.async_send_command(
+                "departure_schedule_set", params=payload
+            )
+        except CMD.CommandError as err:
+            raise HomeAssistantError(str(err)) from err
+        return {"result": result}
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_departure_schedule",
+        _set_departure,
+        schema=schema,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+def _coordinator_for_device(hass: HomeAssistant, device_id: str):
+    """Resolve a device selector to exactly one loaded vehicle coordinator."""
+    from homeassistant.helpers import device_registry as dr
+
+    registry = dr.async_get(hass)
+    matches = [
+        coordinator
+        for entry_id, coordinator in hass.data.get(DOMAIN, {}).items()
+        if any(
+            device.id == device_id
+            for device in dr.async_entries_for_config_entry(registry, entry_id)
+        )
+    ]
+    if len(matches) != 1:
+        raise HomeAssistantError(
+            "The selected device must identify exactly one loaded Chery Connect vehicle."
+        )
+    return matches[0]
+
+
+async def _async_register_charge_service(hass: HomeAssistant) -> None:
+    """Register a device-targeted action for writing a scheduled-charging plan."""
+    if hass.services.has_service(DOMAIN, "set_charging_schedule"):
+        return
+
+    from homeassistant.helpers import config_validation as cv
+
+    schema = vol.Schema({
+        vol.Required("device_id"): cv.string,
+        vol.Required("enabled"): cv.boolean,
+        vol.Required("start_time"): cv.time,
+        vol.Required("duration_minutes"): vol.Any(int, float, str),
+    })
+
+    async def _set_charge_schedule(call) -> dict:
+        from .core import charge_schedule, commands as CMD
+        from .time_conversion import local_minutes_to_api
+
+        coordinator = _coordinator_for_device(hass, call.data["device_id"])
+        start_time = call.data["start_time"]
+        if start_time.second or start_time.microsecond:
+            raise HomeAssistantError("start_time must use whole minutes.")
+
+        local_minutes = start_time.hour * 60 + start_time.minute
+        api_minutes, _ = local_minutes_to_api(
+            local_minutes, preserve_midnight=True
+        )
+        enabled = call.data["enabled"]
+        try:
+            params = charge_schedule.build_params(
+                main_switch=int(enabled),
+                start_time=api_minutes,
+                duration_minutes=call.data["duration_minutes"],
+            )
+        except charge_schedule.ChargeScheduleError as err:
+            raise HomeAssistantError(
+                f"Invalid scheduled-charging settings: {err}"
+            ) from err
+
+        key = "ricarica_prog_on" if enabled else "ricarica_prog_off"
+        anchor = coordinator.data.get("last_seen")
+        try:
+            result = await coordinator.async_send_command(key, params=params)
+        except CMD.CommandError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        coordinator.record_charge_schedule_command(
+            enabled=enabled,
+            start_minutes=local_minutes,
+            duration_minutes=int(call.data["duration_minutes"]),
+            anchor=anchor,
+        )
+        return {"result": result}
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_charging_schedule",
+        _set_charge_schedule,
+        schema=schema,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
 async def _async_migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Porta gli entity_id gia' registrati ai nomi inglesi, una volta sola e in silenzio.
 
@@ -326,6 +459,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Servizio di adozione: disponibile sempre, eseguito solo se qualcuno lo chiama.
     await _async_register_adoption_service(hass)
+    await _async_register_departure_service(hass)
+    await _async_register_charge_service(hass)
 
     # Il monitor diagnostico va armato PRIMA del primo controllo sessione. È quel
     # controllo a decidere se aprire la riautenticazione, ed è esattamente l'evento che si

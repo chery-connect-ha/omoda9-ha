@@ -17,7 +17,7 @@ def _schedule(start: object = 1260, duration: object = 480) -> dict:
     }
 
 
-def test_charge_duration_syncs_from_cloud_and_only_on_new_snapshot(core):
+def test_charge_duration_minutes_sync_from_cloud_and_only_on_new_snapshot(core):
     from custom_components.chery_connect.number import Omoda9ConfigNumber
 
     coord = SimpleNamespace(data={"charge_schedule": _schedule()})
@@ -29,18 +29,34 @@ def test_charge_duration_syncs_from_cloud_and_only_on_new_snapshot(core):
 
     entity._sync_from_cloud_schedule()
     assert entity._value == 8.0
-    assert coord.charge_duration_hours == 8
+    assert coord.charge_duration_minutes == 480
 
     entity._value = 6.0
     entity._push()
     entity._sync_from_cloud_schedule()
     assert entity._value == 6.0
-    assert coord.charge_duration_hours == 6
+    assert coord.charge_duration_minutes == 360
 
     coord.data["charge_schedule"] = _schedule(duration=540)
     entity._sync_from_cloud_schedule()
     assert entity._value == 9.0
-    assert coord.charge_duration_hours == 9
+    assert coord.charge_duration_minutes == 540
+
+
+def test_charge_duration_accepts_maximum_cloud_value(core):
+    from custom_components.chery_connect.number import Omoda9ConfigNumber
+
+    coord = SimpleNamespace(data={"charge_schedule": _schedule(duration=1425)})
+    entity = Omoda9ConfigNumber.__new__(Omoda9ConfigNumber)
+    entity.coordinator = coord
+    entity._attr = "charge_duration_hours"
+    entity._value = 360.0
+    entity._cloud_schedule = None
+
+    entity._sync_from_cloud_schedule()
+
+    assert entity._value == 23.75
+    assert coord.charge_duration_minutes == 1425
 
 
 def test_charge_schedule_does_not_overwrite_climate_duration(core):
@@ -60,7 +76,28 @@ def test_charge_schedule_does_not_overwrite_climate_duration(core):
     assert coord.clima_duration == 10
 
 
-@pytest.mark.parametrize("duration", [450, 780, "bad", None])
+async def test_charge_duration_hours_setter_maps_quarter_hours_to_minutes(core, monkeypatch):
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.chery_connect.number import Omoda9ConfigNumber
+
+    coord = SimpleNamespace()
+    entity = Omoda9ConfigNumber.__new__(Omoda9ConfigNumber)
+    entity.coordinator = coord
+    entity._attr = "charge_duration_hours"
+    entity._value = 6.0
+    monkeypatch.setattr(entity, "async_write_ha_state", lambda: None, raising=False)
+
+    await entity.async_set_native_value(1.25)
+
+    assert entity._value == 1.25
+    assert coord.charge_duration_minutes == 75
+
+    with pytest.raises(HomeAssistantError, match="15-minute increment"):
+        await entity.async_set_native_value(1.1)
+
+
+@pytest.mark.parametrize("duration", [454, 1440, 0, "bad", None])
 def test_invalid_cloud_duration_does_not_overwrite(core, duration):
     from custom_components.chery_connect.number import Omoda9ConfigNumber
 
@@ -73,7 +110,7 @@ def test_invalid_cloud_duration_does_not_overwrite(core, duration):
 
     entity._sync_from_cloud_schedule()
     assert entity._value == 6.0
-    assert not hasattr(coord, "charge_duration_hours")
+    assert not hasattr(coord, "charge_duration_minutes")
 
 
 def test_charge_start_syncs_local_time(core, monkeypatch):

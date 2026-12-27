@@ -75,6 +75,45 @@ def test_la_posizione_arriva_comunque_al_device_tracker(core, cloud):
     assert ricevuti.get("lon") == str(LON)
 
 
+def test_il_piano_partenza_arriva_dal_body_realtime(core, cloud):
+    """Il piano già presente nel body realtime arriva al coordinator senza una query nuova."""
+    piano = {
+        "switcher": 0,
+        "travelTime": 350,
+        "travelDate": [1, 2, 3, 4, 5],
+    }
+    cloud.on("/asr/manager/realtime", {
+        "code": "000000",
+        "body": {"appointmentTravelSetVOS": [piano]},
+    })
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "A07900"})
+    ricevuti: dict = {}
+
+    result = core["probe"].probe_once(
+        _ctx(), lambda _message: None, force=True, on_data=ricevuti.update
+    )
+
+    assert result["got_data"] is True
+    assert result["got_realtime"] is True
+    assert ricevuti["appointmentTravelSetVOS"] == [piano]
+
+
+def test_errore_realtime_senza_payload_non_pubblica_piano(core, cloud):
+    """Una risposta di errore senza body non deve sembrare un nuovo snapshot."""
+    cloud.on("/asr/manager/realtime", {"code": "A07900"})
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "A07900"})
+    ricevuti: dict = {}
+
+    result = core["probe"].probe_once(
+        _ctx(), lambda _message: None, force=True, on_data=ricevuti.update
+    )
+
+    assert result["got_data"] is False
+    assert ricevuti == {}
+
+
 def test_la_sonda_usa_il_monitor_diagnostico_invece_di_scrivere_in_silenzio(core, cloud):
     """Senza monitor la sonda non crea un file diretto; con monitor invia eventi redatti."""
     probe = core["probe"]

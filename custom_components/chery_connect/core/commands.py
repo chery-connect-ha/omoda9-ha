@@ -228,6 +228,11 @@ COMMANDS = [
                         "switchStatus": 0, "timeConsuming": 360}]},
                    "name": "Ricarica programmata OFF", "icon": "mdi:calendar-remove", "group": "Ricarica"}),
 
+    # The departure-plan endpoint is exposed only through the parameterized HA service.
+    ("departure_schedule_set", {"endpoint": "appointmentTravel", "body": {},
+                   "name": "Set scheduled departure", "icon": "mdi:calendar-arrow-right",
+                   "group": "Departure", "service_only": True}),
+
     # — Altro —
     ("trova_auto", {"endpoint": "findCar", "body": {},
                    "name": "Trova auto (lampeggio)", "icon": "mdi:car-search", "group": "Altro"}),

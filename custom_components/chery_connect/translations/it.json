@@ -560,6 +560,30 @@
       "scheduled_charging": {
         "name": "Ricarica programmata"
       },
+      "scheduled_departure": {
+        "name": "Partenza programmata"
+      },
+      "departure_monday": {
+        "name": "Partenza lunedì"
+      },
+      "departure_tuesday": {
+        "name": "Partenza martedì"
+      },
+      "departure_wednesday": {
+        "name": "Partenza mercoledì"
+      },
+      "departure_thursday": {
+        "name": "Partenza giovedì"
+      },
+      "departure_friday": {
+        "name": "Partenza venerdì"
+      },
+      "departure_saturday": {
+        "name": "Partenza sabato"
+      },
+      "departure_sunday": {
+        "name": "Partenza domenica"
+      },
       "heat_everything": {
         "name": "Riscalda tutto"
       },
@@ -605,6 +629,9 @@
     "time": {
       "charge_start_time": {
         "name": "Orario di inizio ricarica"
+      },
+      "departure_start_time": {
+        "name": "Orario di partenza"
       }
     }
   }

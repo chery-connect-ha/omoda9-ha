@@ -412,6 +412,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         self.applied_options = dict(opt)
         self._poll_busy = False       # evita sovrapposizioni tra cicli
         self._charge_schedule_refresh_lock = asyncio.Lock()
+        self._charge_schedule_command_pending = False
+        self._charge_schedule_command_anchor = None
         # follow-up "alta tensione accesa": quando l'HV è on (marcia/ricarica) la telemetria
         # realtime è VERA → rileggiamo a raffica per catturare odometro/SOC che salgono, poi
         # smettiamo da soli quando si rispegne. Zero comandi all'auto (vedi HV_ON_POLL_* in const).
@@ -460,7 +462,9 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                      # dice quanto è fresco il dato batteria/odometro mostrato. Vedi
                      # `_on_probe_data` per il perché non si usi il timestamp del cloud.
                      "car_data_ts": None,
-                     "realtime": None, "charge_schedule": None}
+                     "realtime": None, "charge_schedule": None,
+                     "charge_schedule_preferences": None,
+                     "charge_schedule_command": None}
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
         self._impronta_dati: str | None = None
@@ -1287,6 +1291,13 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                       "msg_fields": msg_fields, "awake": True})
         if "chargeAppointPlans" in msg_fields:
             patch["charge_schedule"] = None
+            if (
+                self._charge_schedule_command_pending
+                and now_dt != self._charge_schedule_command_anchor
+            ):
+                patch["charge_schedule_command"] = None
+                self._charge_schedule_command_pending = False
+                self._charge_schedule_command_anchor = None
         if is_confirmation:
             patch["cmd_status"] = self._esito_con_note(self._format_cmd_result(data))
             # [H2] il contatore è l'ancora della pausa di coda → si tocca sotto lock, perché
@@ -1917,13 +1928,14 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         self._timers.cancel(HV_POLL)
         await self.async_probe(force=True)
 
-    async def async_probe(self, force: bool = False) -> None:
-        await self.hass.async_add_executor_job(self._probe, force)
+    async def async_probe(self, force: bool = False) -> dict | None:
+        result = await self.hass.async_add_executor_job(self._probe, force)
         # se la lettura ha trovato l'HV acceso, segui la finestra di freschezza (auto-loop).
         # P0-4: se nel frattempo è arrivato lo stop, NON ri-armare (questa probe era già in volo).
         if self._timers.closing:
-            return
+            return result
         self._arm_hv_followup()
+        return result
 
     async def async_refresh_charge_schedule(self) -> None:
         """One explicit, read-only schedule query; it never wakes or commands the car."""
@@ -1945,7 +1957,36 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         """Drop a cloud snapshot after a newer app/vehicle schedule change."""
         self._update({"charge_schedule": None})
 
-    def _probe(self, force: bool = False) -> None:
+    def record_charge_schedule_command(
+        self,
+        *,
+        enabled: bool,
+        start_minutes: int,
+        duration_minutes: int,
+        anchor,
+    ) -> None:
+        """Remember accepted local preferences and the last commanded switch state."""
+        self.charge_start_minutes = start_minutes
+        self.charge_duration_minutes = duration_minutes
+        self._charge_schedule_command_pending = True
+        self._charge_schedule_command_anchor = anchor
+        self._update({
+            "charge_schedule": None,
+            "charge_schedule_preferences": {
+                "start_minutes": start_minutes,
+                "duration_minutes": duration_minutes,
+            },
+            "charge_schedule_command": {"enabled": enabled, "anchor": anchor},
+        })
+
+    def clear_charge_schedule_command(self) -> None:
+        """Forget the optimistic schedule state after a newer vehicle readback."""
+        self._charge_schedule_command_pending = False
+        self._charge_schedule_command_anchor = None
+        if self.data.get("charge_schedule_command") is not None:
+            self._update({"charge_schedule_command": None})
+
+    def _probe(self, force: bool = False) -> dict | None:
         from .core import probe as PROBE
 
         def emit(m):
@@ -1958,6 +1999,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # ciclo di poll). Solo se la sonda è andata a buon fine: su busy/eccezione tieni l'ultimo.
         if isinstance(res, dict) and res.get("ok") and "online" in res:
             self._online = bool(res.get("online"))
+        return res
 
     def _on_probe_data(self, data: dict) -> None:
         """Dati realtime (GPS/batteria/velocità/online) dalla sonda → stato posizione.

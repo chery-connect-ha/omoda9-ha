@@ -24,7 +24,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     ents: list[ButtonEntity] = []
     for key, spec in CMD.COMMANDS:
         # i comandi che ora hanno un lock/switch/cover dedicato NON diventano pulsanti
-        if key in COMMANDS_AS_RICH_ENTITY:
+        if key in COMMANDS_AS_RICH_ENTITY or spec.get("service_only"):
             continue
         ents.append(Omoda9CommandButton(coord, key, spec))
     ents.append(Omoda9ActionButton(coord, "Omoda9 Sveglia auto", "wake", coord.async_wake))
