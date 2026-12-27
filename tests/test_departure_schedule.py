@@ -113,6 +113,7 @@ async def test_service_builds_confirmed_schedule_payload(
 ):
     from homeassistant.helpers import device_registry as dr
 
+    from custom_components.chery_connect import time_conversion
     from custom_components.chery_connect.const import DOMAIN
 
     entry = integrazione_avviata
@@ -124,6 +125,7 @@ async def test_service_builds_confirmed_schedule_payload(
         return "sent (test)"
 
     monkeypatch.setattr(coordinator, "async_send_command", send)
+    monkeypatch.setattr(time_conversion, "current_utc_offset_minutes", lambda: 60)
     device = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)[0]
     response = await hass.services.async_call(
         DOMAIN,
@@ -131,9 +133,9 @@ async def test_service_builds_confirmed_schedule_payload(
         {
             "device_id": device.id,
             "main_switcher": 1,
-            "travel_time": 0,
+            "travel_time": "00:30:00",
             "switcher": 1,
-            "travel_weekday": [1, 2, 3, 4, 5],
+            "travel_weekday": [1],
         },
         blocking=True,
         return_response=True,
@@ -143,9 +145,9 @@ async def test_service_builds_confirmed_schedule_payload(
     assert sent == [("departure_schedule_set", {
         "mainSwitcher": 1,
         "appointmentTravelAOS": [{
-            "travelTime": 0,
+            "travelTime": 1410,
             "switcher": 1,
-            "travelWeekday": [1, 2, 3, 4, 5],
+            "travelWeekday": [7],
         }],
     })]
 

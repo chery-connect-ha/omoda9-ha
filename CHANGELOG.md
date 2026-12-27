@@ -61,7 +61,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
   e i giorni della settimana, poi attiva o disattiva l'interruttore del programma per inviare i
   valori all'auto. Il programma letto dall'auto aggiorna orario e giorni; la conversione tiene
   conto del fuso locale e dei cambi di giorno. L'azione `chery_connect.set_departure_schedule`
-  resta disponibile con campi strutturati; non accetta più un `payload` grezzo. Il campo
+  resta disponibile con campi strutturati e accetta l'orario locale di Home Assistant; converte
+  orario e giorni nel clock API, come lo switch. Non accetta un `payload` grezzo. Il campo
   `switcher` del piano viene inviato come `1`: è obbligatorio, ma il suo effetto non è noto.
   L'accettazione del comando non dimostra che l'auto abbia applicato il programma.
 
@@ -97,9 +98,10 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
   departure time and weekdays, then turn the schedule switch on or off to send those values to
   the vehicle. A plan read from the vehicle updates the time and weekdays; conversion accounts
   for the local timezone and weekday rollover. The `chery_connect.set_departure_schedule`
-  action remains available with structured fields and no longer accepts a raw `payload`. The
-  plan's `switcher` is sent as `1`: it is required, but its effect is unknown. Command acceptance
-  does not prove that the vehicle applied the schedule.
+  action remains available with structured fields and accepts Home Assistant local time; it
+  converts the time and weekdays to the API clock, like the switch. It does not accept a raw
+  `payload`. The plan's `switcher` is sent as `1`: it is required, but its effect is unknown.
+  Command acceptance does not prove that the vehicle applied the schedule.
 
 - **The schedule refresh button also synchronizes duration and start time.** After reading the plan from the cloud, `number.chery_connect_charge_duration` and `time.chery_connect_charge_start_time` receive the first plan's values, with the start time converted to Home Assistant's local time. Duration is in minutes and must be a multiple of 15 from 15 to 1,425. A new read replaces the local values; manual changes remain until another new snapshot arrives.
 

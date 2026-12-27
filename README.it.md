@@ -63,9 +63,9 @@ Circa **123 entità**, in breve:
   entità, poi usa l'interruttore per inviare il programma. Orario e giorni sono
   sincronizzati dallo snapshot realtime e mostrati nell'ora locale di Home
   Assistant. È disponibile anche l'azione `chery_connect.set_departure_schedule`
-  per invii immediati, con soli campi strutturati. `travel_time` è l'orario API
-  espresso in minuti, calcolato come `ora * 60 + minuto`, non `HH:MM` locale.
-  Nei test invernali confermati, `0` ha prodotto 01:00 e `60` 02:00 locali.
+  per invii immediati, con soli campi strutturati. `travel_time` accetta l'ora
+  locale `HH:MM:SS`; l'integrazione la converte nell'orario API e sposta i giorni
+  della settimana quando la conversione attraversa la mezzanotte.
   `mainSwitcher` controlla il programma generale. `switcher` è obbligatorio ma il
   suo effetto non è noto; l'entità invia `1`. La risposta `A00079` conferma solo
   l'accettazione: verificare il risultato nell'app dell'auto. VIN, taskId,
@@ -75,7 +75,7 @@ Circa **123 entità**, in breve:
   data:
     device_id: YOUR_VEHICLE_DEVICE_ID
     main_switcher: true
-    travel_time: 0
+    travel_time: "08:00:00"
     switcher: true
     travel_weekday: [1, 2, 3, 4, 5]
   ```

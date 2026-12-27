@@ -232,7 +232,7 @@ async def _async_register_departure_service(hass: HomeAssistant) -> None:
     schema = vol.Schema({
         vol.Required("device_id"): cv.string,
         vol.Required("main_switcher"): vol.Any(bool, int, str),
-        vol.Required("travel_time"): vol.Any(int, float, str),
+        vol.Required("travel_time"): cv.time,
         vol.Required("switcher"): vol.Any(bool, int, str),
         vol.Required("travel_weekday"): vol.All(cv.ensure_list, [vol.Any(int, str)]),
     })
@@ -242,11 +242,15 @@ async def _async_register_departure_service(hass: HomeAssistant) -> None:
         from .core import departure_schedule
 
         coordinator = _coordinator_for_device(hass, call.data["device_id"])
+        departure_time = call.data["travel_time"]
+        if departure_time.second or departure_time.microsecond:
+            raise HomeAssistantError("travel_time must use whole minutes.")
+        local_minutes = departure_time.hour * 60 + departure_time.minute
 
         try:
-            payload = departure_schedule.build_params(
+            payload = departure_schedule.build_local_params(
                 main_switcher=call.data["main_switcher"],
-                travel_time=call.data["travel_time"],
+                travel_time=local_minutes,
                 switcher=call.data["switcher"],
                 travel_weekday=call.data["travel_weekday"],
             )

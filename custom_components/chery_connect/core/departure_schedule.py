@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from ..time_conversion import (
     api_minutes_to_local,
+    local_minutes_to_api,
     normalize_weekdays,
     shift_weekdays,
 )
@@ -73,6 +74,26 @@ def build_params(
             "travelWeekday": _weekdays(travel_weekday),
         }],
     }
+
+
+def build_local_params(
+    *,
+    main_switcher: object,
+    travel_time: object,
+    switcher: object,
+    travel_weekday: object,
+) -> dict:
+    """Convert local departure settings to the API clock and weekday numbering."""
+    local_time = _minute(travel_time)
+    local_days = _weekdays(travel_weekday)
+    api_time, day_shift = local_minutes_to_api(local_time)
+    api_days = shift_weekdays(sorted(local_days), day_shift)
+    return build_params(
+        main_switcher=main_switcher,
+        travel_time=api_time,
+        switcher=switcher,
+        travel_weekday=api_days,
+    )
 
 
 def params_from_realtime(realtime: Mapping) -> dict:

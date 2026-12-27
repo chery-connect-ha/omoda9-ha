@@ -39,7 +39,6 @@ from .status_translation import translate_status
 from .time_conversion import (
     api_minutes_to_local,
     local_minutes_to_api,
-    shift_weekdays,
 )
 
 
@@ -936,14 +935,12 @@ class Omoda9ScheduledDepartureSwitch(
                 "Select at least one departure weekday before changing the schedule."
             )
 
-        api_minutes, day_shift = local_minutes_to_api(minutes)
-        api_weekdays = shift_weekdays(sorted(weekdays), day_shift)
         try:
-            return departure_schedule.build_params(
+            return departure_schedule.build_local_params(
                 main_switcher=main_switcher,
-                travel_time=api_minutes,
+                travel_time=minutes,
                 switcher=1,
-                travel_weekday=api_weekdays,
+                travel_weekday=sorted(weekdays),
             )
         except ValueError as err:
             raise HomeAssistantError(
