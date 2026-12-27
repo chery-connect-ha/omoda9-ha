@@ -47,6 +47,7 @@ class Omoda9CommandButton(Omoda9Entity, ButtonEntity):
         super().__init__(coord, f"Omoda9 {spec['name']}", f"cmd_{key}",
                          object_id=f"omoda9_{key}", entity_id_format=ENTITY_ID_FORMAT)
         self._key = key
+        self._refusal_command_keys = (key,)
         if spec.get("icon"):
             self._attr_icon = spec["icon"]
 

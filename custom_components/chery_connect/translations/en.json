@@ -429,6 +429,9 @@
       "away_charging_energy": {
         "name": "Away charging energy"
       },
+      "functions_not_authorised": {
+        "name": "Functions not authorised"
+      },
       "command_result": {
         "name": "Command result"
       },

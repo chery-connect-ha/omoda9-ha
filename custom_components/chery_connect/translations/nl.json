@@ -385,6 +385,9 @@
       "away_charging_energy": {
         "name": "Laadenergie buitenshuis"
       },
+      "functions_not_authorised": {
+        "name": "Niet-toegestane functies"
+      },
       "command_result": {
         "name": "Commando resultaat"
       },

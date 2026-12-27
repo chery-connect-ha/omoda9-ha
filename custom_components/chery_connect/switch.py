@@ -134,6 +134,7 @@ class Omoda9ComfortSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, Res
         # the field this entity reads: it is what closes the optimism (see the mixin)
         self._opt_keys = (field,)
         self._on_cmd = on_cmd
+        self._refusal_command_keys = (on_cmd,)
         self._off_cmd = off_cmd
         self._attr_icon = icon
         self._restored: bool | None = None
@@ -241,6 +242,7 @@ class Omoda9ChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, Rest
 
     def __init__(self, coord) -> None:
         super().__init__(coord, "Omoda9 Ricarica", "ricarica", entity_id_format=ENTITY_ID_FORMAT)
+        self._refusal_command_keys = ("ricarica_start",)
         self._restored: bool | None = None
 
     async def async_added_to_hass(self) -> None:

@@ -429,6 +429,9 @@
       "away_charging_energy": {
         "name": "Energia ładowania poza domem"
       },
+      "functions_not_authorised": {
+        "name": "Funkcje nieautoryzowane"
+      },
       "command_result": {
         "name": "Wynik polecenia"
       },
