@@ -19,6 +19,7 @@ from homeassistant.util import slugify
 from .naming import ENGLISH_KEYS, ID_PREFIX, NAME_PREFIX
 from .const import DEFAULT_VEHICLE_NAME, DOMAIN, OPT_MAX_S
 from .coordinator import Omoda9Coordinator
+from .status_translation import translate_status
 
 
 def _flt(v):
@@ -245,7 +246,11 @@ class Omoda9OptimisticMixin:
             await self.coordinator.async_send_command(key, params)
             inviato = True
         except Exception as err:  # noqa: BLE001 — qualunque fallimento del comando
-            raise HomeAssistantError(f"Comando «{key}» non riuscito: {err}") from err
+            message = translate_status(
+                f"Comando «{key}» non riuscito: {err}",
+                self.coordinator.hass.config.language,
+            )
+            raise HomeAssistantError(message) from err
         finally:
             if not inviato:
                 self._clear_optimistic()

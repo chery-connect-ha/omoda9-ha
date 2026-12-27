@@ -27,6 +27,7 @@ async def _consegna(hass, coordinator, envelope: dict) -> None:
 
 def _coordinator(hass, entry):
     from custom_components.chery_connect.const import DOMAIN
+    hass.config.language = "it-IT"
     return hass.data[DOMAIN][entry.entry_id]
 
 
