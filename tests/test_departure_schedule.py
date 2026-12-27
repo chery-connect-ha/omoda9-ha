@@ -135,7 +135,7 @@ async def test_service_builds_confirmed_schedule_payload(
             "main_switcher": 1,
             "travel_time": "00:30:00",
             "switcher": 1,
-            "travel_weekday": [1],
+            "travel_weekday": ["1"],
         },
         blocking=True,
         return_response=True,
