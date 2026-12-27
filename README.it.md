@@ -66,9 +66,11 @@ Circa **123 entità**, in breve:
   per invii immediati, con soli campi strutturati. `travel_time` accetta l'ora
   locale `HH:MM:SS`; l'integrazione la converte nell'orario API e sposta i giorni
   della settimana quando la conversione attraversa la mezzanotte.
-  `mainSwitcher` controlla il programma generale. `switcher` è obbligatorio ma il
-  suo effetto non è noto; l'entità invia `1`. La risposta `A00079` conferma solo
-  l'accettazione: verificare il risultato nell'app dell'auto. VIN, taskId,
+  `mainSwitcher` probabilmente controlla la funzione nel suo insieme, mentre
+  `switcher` probabilmente controlla il singolo piano: nello snapshot realtime
+  `switcher = 0` risulta inattivo. È un'ipotesi, non una conferma della semantica
+  di scrittura o della codifica dei valori; l'entità invia `1`. La risposta
+  `A00079` conferma solo l'accettazione: verificare il risultato nell'app dell'auto. VIN, taskId,
   sequenza e firma sono generati dall'integrazione. Esempio di azione strutturata:
   ```yaml
   action: chery_connect.set_departure_schedule

@@ -63,7 +63,9 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
   conto del fuso locale e dei cambi di giorno. L'azione `chery_connect.set_departure_schedule`
   resta disponibile con campi strutturati e accetta l'orario locale di Home Assistant; converte
   orario e giorni nel clock API, come lo switch. Non accetta un `payload` grezzo. Il campo
-  `switcher` del piano viene inviato come `1`: è obbligatorio, ma il suo effetto non è noto.
+  `mainSwitcher` probabilmente controlla la funzione nel suo insieme e `switcher` il singolo
+  piano: nello snapshot realtime `switcher = 0` risulta inattivo. È un'ipotesi; semantica di
+  scrittura e codifica dei valori non sono confermate. L'azione invia `switcher = 1`.
   L'accettazione del comando non dimostra che l'auto abbia applicato il programma.
 
 - **Il pulsante di aggiornamento del piano sincronizza anche durata e orario.** Dopo la lettura del piano dalla nuvola, `number.chery_connect_charge_duration` e `time.chery_connect_charge_start_time` ricevono i valori del primo piano, convertendo l'orario nel fuso locale di Home Assistant. La durata è espressa in minuti e deve essere un multiplo di 15 compreso fra 15 e 1.425. Una nuova lettura sostituisce i valori locali; le modifiche manuali restano finché non arriva un nuovo snapshot.
@@ -100,8 +102,10 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
   for the local timezone and weekday rollover. The `chery_connect.set_departure_schedule`
   action remains available with structured fields and accepts Home Assistant local time; it
   converts the time and weekdays to the API clock, like the switch. It does not accept a raw
-  `payload`. The plan's `switcher` is sent as `1`: it is required, but its effect is unknown.
-  Command acceptance does not prove that the vehicle applied the schedule.
+  `payload`. `mainSwitcher` likely controls the feature as a whole and `switcher` the individual
+  plan: realtime readback shows `switcher = 0` as inactive. This is an inference; write semantics
+  and value encoding are unconfirmed. The action sends `switcher = 1`. Command acceptance does
+  not prove that the vehicle applied the schedule.
 
 - **The schedule refresh button also synchronizes duration and start time.** After reading the plan from the cloud, `number.chery_connect_charge_duration` and `time.chery_connect_charge_start_time` receive the first plan's values, with the start time converted to Home Assistant's local time. Duration is in minutes and must be a multiple of 15 from 15 to 1,425. A new read replaces the local values; manual changes remain until another new snapshot arrives.
 
