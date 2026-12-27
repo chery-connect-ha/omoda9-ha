@@ -11,6 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import COMMANDS_AS_RICH_ENTITY, DOMAIN
 from .entity import Omoda9Entity
+from .naming import ID_PREFIX
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
                                     coord.async_request_otp, category=EntityCategory.DIAGNOSTIC))
     ents.append(Omoda9ActionButton(coord, "Omoda9 Conferma OTP", "otp_confirm",
                                     coord.async_confirm_otp, category=EntityCategory.DIAGNOSTIC))
+    ents.append(RetryRefusedFunctionsButton(coord))
     add(ents)
 
 
@@ -58,6 +60,32 @@ class Omoda9CommandButton(Omoda9Entity, ButtonEntity):
             await self.coordinator.async_send_command(self._key)
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Omoda9: comando «%s» non riuscito", self._key)
+
+
+class RetryRefusedFunctionsButton(Omoda9Entity, ButtonEntity):
+    """Forgets the remembered refusals, so the refused controls can be tried again.
+
+    It exists because a refusal is otherwise believed for 90 days or until the integration is
+    updated, and an owner whose permissions have just changed has no other way to say so.
+    Pressing it sends nothing to the car.
+    """
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:shield-refresh"
+
+    def __init__(self, coord) -> None:
+        """Create the button.
+
+        Args:
+            coord: The coordinator of the vehicle whose refusals the button forgets.
+        """
+        super().__init__(coord, "Omoda9 Retry functions not authorised", "retry_refused_functions",
+                         object_id=f"{ID_PREFIX}_retry_functions_not_authorised", entity_id_format=ENTITY_ID_FORMAT,
+                         translation_key="retry_functions_not_authorised")
+
+    async def async_press(self) -> None:
+        """Forget the refusals; the controls come back and the next press of each is a real attempt."""
+        await self.coordinator.async_retry_refused_functions()
 
 
 class Omoda9ActionButton(Omoda9Entity, ButtonEntity):

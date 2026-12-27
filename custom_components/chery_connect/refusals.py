@@ -72,6 +72,16 @@ class RefusalMemory:
         """
         return self.records.pop(command_key, None) is not None
 
+    def forget_all(self) -> int:
+        """Drop every record, because the owner asked to try the refused functions again.
+
+        Returns:
+            How many records were removed.
+        """
+        removed_count = len(self.records)
+        self.records.clear()
+        return removed_count
+
     def is_refused(self, command_key: str, now_s: float) -> bool:
         """Tell whether a refusal of this command is on record and still believed.
 

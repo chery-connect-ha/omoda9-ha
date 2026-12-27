@@ -15,6 +15,7 @@ from custom_components.chery_connect.refusals import REFUSAL_TTL_S, RefusalMemor
 REAR_DEFROST_SWITCH = "switch.chery_connect_rear_window_heating"
 REAR_DEFROST_COMMAND = "defrost_lunotto"
 PERMISSIONS_SENSOR = "sensor.chery_connect_functions_not_authorised"
+RETRY_BUTTON = "button.chery_connect_retry_functions_not_authorised"
 
 # An arbitrary instant (Unix seconds) the unit tests measure the 90 days from.
 _REFUSED_AT_S = 1_800_000_000.0
@@ -184,3 +185,35 @@ async def test_the_sensor_lists_what_is_refused_and_what_is_allowed(hass, integr
     assert len(state.attributes["authorised"]) >= 1
     assert state.attributes["not_known_yet"] == []
     assert int(state.state) == 1 + len(state.attributes["denied_by_the_permission_list"])
+
+
+def test_forgetting_everything_empties_the_memory():
+    memory = RefusalMemory("2.0.0")
+    memory.remember("defrost_lunotto", _REFUSED_AT_S)
+    memory.remember("ricarica_start", _REFUSED_AT_S)
+
+    assert memory.forget_all() == 2
+    assert not memory.is_refused("defrost_lunotto", _REFUSED_AT_S + 60)
+    assert memory.forget_all() == 0
+
+
+async def test_the_retry_button_makes_the_refused_control_available_and_sends_nothing(hass, integrazione_avviata, cloud):
+    coordinator = _coordinator(hass, integrazione_avviata)
+    cloud.on("/asc/vehicleControl/", code="A00084")
+    with pytest.raises(Exception):
+        await coordinator.async_send_command(REAR_DEFROST_COMMAND)
+    await hass.async_block_till_done()
+    assert hass.states.get(REAR_DEFROST_SWITCH).state == "unavailable"
+    sent: list[str] = []
+
+    async def _recording_send(command_key, params=None):
+        sent.append(command_key)
+
+    coordinator.async_send_command = _recording_send
+
+    await hass.services.async_call("button", "press", {"entity_id": RETRY_BUTTON}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert not coordinator.is_command_refused(REAR_DEFROST_COMMAND)
+    assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
+    assert sent == []

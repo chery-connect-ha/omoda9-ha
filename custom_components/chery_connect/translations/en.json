@@ -306,6 +306,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Retry functions not authorised"
+      },
       "refresh_location": {
         "name": "Refresh location"
       },

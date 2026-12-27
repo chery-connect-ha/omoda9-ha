@@ -262,6 +262,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Niet-toegestane functies opnieuw proberen"
+      },
       "refresh_location": {
         "name": "Locatie verversen"
       },

@@ -306,6 +306,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Riprova le funzioni non autorizzate"
+      },
       "refresh_location": {
         "name": "Aggiorna posizione"
       },

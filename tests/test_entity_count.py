@@ -36,7 +36,7 @@ from custom_components.chery_connect.const import (
 ATTESO = {
     "binary_sensor": 27,
     "sensor": 43,
-    "button": 15,
+    "button": 16,
     "switch": 18,
     "cover": 3,
     "number": 2,
@@ -77,7 +77,9 @@ ATTESO = {
 # only when the car is not a confirmed battery-electric one, like `hybrid_mileage` next to it.
 # 112 -> 113 on 2026-12-27: `sensor.chery_connect_functions_not_authorised`, the diagnostic
 # sensor that lists what the manufacturer allows and refuses on the car.
-TOTALE_ATTESO = 113
+# 113 -> 114 on 2026-12-27: `button.chery_connect_retry_functions_not_authorised`, the diagnostic
+# button that forgets the remembered refusals so the refused controls can be tried again.
+TOTALE_ATTESO = 114
 
 
 def test_totale_dichiarato_coerente():

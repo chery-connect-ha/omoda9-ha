@@ -571,6 +571,25 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
         self.async_update_listeners()
 
+    async def async_retry_refused_functions(self) -> int:
+        """Forget every remembered refusal, so that the refused controls can be tried again.
+
+        It exists for the owner who knows a permission has changed (a subscription renewed, a
+        function enabled by the dealer) and does not want to wait for the refusal to expire.
+        Nothing is sent to the car: the controls become available, and the next press of each
+        is a real attempt. A function still refused is remembered again at that press.
+
+        Returns:
+            How many refusals were forgotten.
+        """
+        forgotten_count = self.refusals.forget_all()
+        if forgotten_count:
+            _LOGGER.info("[cmd] %d remembered refusal(s) forgotten on request: their controls can be tried again", forgotten_count)
+            if self._refusal_store is not None:
+                self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
+            self.async_update_listeners()
+        return forgotten_count
+
     async def async_start(self) -> None:
         """Avvia la connessione MQTT all'auto (paho gira in un thread proprio)."""
         await self.async_setup_diag()
