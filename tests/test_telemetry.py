@@ -43,6 +43,40 @@ async def test_5a02_popola_i_campi(hass, integrazione_avviata):
     assert coord.data["last_seen"] is not None
 
 
+async def test_stato_movimento_tetto_leggibile(hass, integrazione_avviata):
+    coord = _coordinator(hass, integrazione_avviata)
+    entity_id = "sensor.chery_connect_sunroof_movement_state"
+    expected_pl = {
+        "1": "Dach uchylony",
+        "2": "Dach zamknięty",
+        "3": "Otwieranie dachu",
+        "4": "Zamykanie dachu",
+        "8": "Dach całkowicie otwarty",
+    }
+
+    hass.config.language = "pl-PL"
+    for code, expected in expected_pl.items():
+        await _consegna(hass, coord, FX.telemetry_5a02(sunroofMoveState=code))
+        assert hass.states.get(entity_id).state == expected
+
+    hass.config.language = "en-US"
+    await _consegna(hass, coord, FX.telemetry_5a02(sunroofMoveState="2.0"))
+    assert hass.states.get(entity_id).state == "Sunroof closed"
+
+    await _consegna(hass, coord, FX.telemetry_5a02(sunroofMoveState="9"))
+    assert hass.states.get(entity_id).state == "Unknown (9)"
+
+    sensor = next(
+        entity
+        for entity in hass.data["entity_components"]["sensor"].entities
+        if entity.entity_id == entity_id
+    )
+    sensor._ultimo_noto = None
+    sensor._restored = "8"
+    coord.data["fields"].pop("sunroofMoveState")
+    assert sensor.native_value == "Sunroof fully open"
+
+
 async def test_il_campo_time_non_diventa_uno_stato(hass, integrazione_avviata):
     """`time` è il timestamp dell'envelope, non uno stato del veicolo."""
     coord = _coordinator(hass, integrazione_avviata)
