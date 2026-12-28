@@ -316,7 +316,7 @@
         "name": "Odśwież pełny stan"
       },
       "refresh_charge_schedule": {
-        "name": "Odczytaj harmonogram ładowania"
+        "name": "Odśwież harmonogram ładowania"
       },
       "alarm_off": {
         "name": "Wyłącz alarm"
