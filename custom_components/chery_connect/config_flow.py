@@ -166,7 +166,7 @@ async def _assicura_client_sms(hass: HomeAssistant) -> bool:
         await async_process_requirements(hass, DOMAIN, [SMS_CLIENT_REQ], is_built_in=False)
         return True
     except Exception as e:  # noqa: BLE001  — RequirementsNotFound e qualsiasi errore di pip
-        _LOGGER.warning("Omoda9: impossibile installare %s (client TLS di ripiego per l'invio "
+        _LOGGER.warning("Omoda9: could not install %s (fallback TLS client for sending the "
                         "SMS): %s", SMS_CLIENT_REQ, e)
         return False
 
@@ -368,7 +368,7 @@ def _finalize_token(hass: HomeAssistant, vin: str) -> bool:
             os.replace(pend, dest)
         return os.path.isfile(dest)
     except OSError as e:
-        _LOGGER.error("Omoda9: impossibile spostare il token in %s: %s", dest, e)
+        _LOGGER.error("Omoda9: could not move the token to %s: %s", dest, e)
         return False
 
 
@@ -379,7 +379,7 @@ def _cleanup_pending(hass: HomeAssistant) -> None:
         if os.path.isfile(pend):
             os.remove(pend)
     except OSError as e:  # noqa: BLE001
-        _LOGGER.debug("Omoda9: cleanup pending token fallito: %s", e)
+        _LOGGER.debug("Omoda9: cleanup of the pending token failed: %s", e)
 
 
 class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -532,7 +532,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ok, msg = await self.hass.async_add_executor_job(_send_otp, self.hass, self._data)
         if ok:
             return await self.async_step_otp()
-        _LOGGER.warning("Omoda9: invio OTP fallito: %s", msg)
+        _LOGGER.warning("Omoda9: sending the OTP failed: %s", msg)
         # Ripropone quanto già digitato: senza questo i campi tornano vuoti e — peggio — i
         # parametri di REGIONE tornano ai default europei. Un utente fuori dall'Europa che
         # non se ne accorge riprova con gli endpoint sbagliati, e se poi riesce si ritrova
@@ -588,7 +588,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self.hass.async_add_executor_job(_cleanup_pending, self.hass)
                     errors["base"] = "no_vehicle"
                     reason = _reason_line(detail)
-                    _LOGGER.warning("Omoda9: scoperta veicolo (password) fallita: %s", detail)
+                    _LOGGER.warning("Omoda9: vehicle discovery (password) failed: %s", detail)
                 else:
                     self._tuserid = tu
                     self._vins = vins
@@ -601,7 +601,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.hass.async_add_executor_job(_cleanup_pending, self.hass)
                 errors["base"] = "password_invalid"
                 reason = _reason_line(msg)
-                _LOGGER.warning("Omoda9: login password fallito: %s", msg)
+                _LOGGER.warning("Omoda9: password login failed: %s", msg)
             # ripropone i campi digitati MA né PIN né PASSWORD (credenziali, campi mascherati)
             schema = self.add_suggested_values_to_schema(
                 schema, {k: v for k, v in user_input.items() if k not in (CONF_PIN, CONF_PASSWORD)})
@@ -655,7 +655,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     await self.hass.async_add_executor_job(_cleanup_pending, self.hass)
                     errors["base"] = "no_vehicle"
                     reason = _reason_line(detail)
-                    _LOGGER.warning("Omoda9: scoperta veicolo fallita: %s", detail)
+                    _LOGGER.warning("Omoda9: vehicle discovery failed: %s", detail)
                 else:
                     self._tuserid = tu
                     self._vins = vins
@@ -667,7 +667,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.hass.async_add_executor_job(_cleanup_pending, self.hass)
                 errors["base"] = "otp_invalid"
                 reason = _reason_line(msg)
-                _LOGGER.warning("Omoda9: conferma OTP fallita: %s", msg)
+                _LOGGER.warning("Omoda9: OTP confirmation failed: %s", msg)
 
         schema = vol.Schema({vol.Required("code"): str})
         return self.async_show_form(step_id="otp", data_schema=schema, errors=errors,
@@ -916,7 +916,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_update_reload_and_abort(entry, data=entry.data)
                 self._reauth_reason = _reason_line(detail)
                 errors["base"] = "password_invalid"
-                _LOGGER.warning("Omoda9: reauth password fallita: %s", detail)
+                _LOGGER.warning("Omoda9: reauth by password failed: %s", detail)
         return self.async_show_form(
             step_id="reauth_password",
             data_schema=vol.Schema({
@@ -953,7 +953,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if not ok:
             # Si torna al menu con il motivo in chiaro: riprovare è a un tap.
             self._reauth_reason = _reason_line(detail)
-            _LOGGER.warning("Omoda9: reauth, invio OTP fallito: %s", detail)
+            _LOGGER.warning("Omoda9: reauth, sending the OTP failed: %s", detail)
             return await self.async_step_reauth_confirm()
         self._reauth_reason = ""
         return await self.async_step_enter_code()
@@ -975,7 +975,7 @@ class Omoda9ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # nuovo» è a portata di tap. Restare su questa form significherebbe
                 # ricreare il vicolo cieco di prima.
                 self._reauth_reason = _reason_line(detail)
-                _LOGGER.warning("Omoda9: reauth, conferma OTP fallita: %s", detail)
+                _LOGGER.warning("Omoda9: reauth, OTP confirmation failed: %s", detail)
                 return await self.async_step_reauth_confirm()
             errors["code"] = "otp_required"
         schema = vol.Schema({vol.Required("code"): str})

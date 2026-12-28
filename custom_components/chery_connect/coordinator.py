@@ -511,7 +511,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             from .cert_bundle import decrypt_region
             certs = decrypt_region(self.car_host)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[certs] bundle non disponibile per %s: %s", self.car_host, err)
+            _LOGGER.debug("[certs] bundle not available for %s: %s", self.car_host, err)
             certs = None
         if certs:
             try:
@@ -763,8 +763,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         )
         if until == math.inf:
             _LOGGER.warning(
-                "[diag] monitor diagnostico ATTIVO SENZA SCADENZA → %s (dati già "
-                "oscurati; si spegne solo cancellando %s)",
+                "[diag] diagnostic monitor ON WITH NO EXPIRY → %s (data already "
+                "redacted; it stops only when %s is deleted)",
                 jsonl, path,
             )
             return
@@ -772,8 +772,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             self.hass, max(60.0, until - time.time()), self._diag_autostop_cb
         )
         _LOGGER.warning(
-            "[diag] monitor diagnostico ATTIVO fino al %s → %s (dati già oscurati; "
-            "rimuovi %s per spegnerlo prima)",
+            "[diag] diagnostic monitor ON until %s → %s (data already redacted; "
+            "remove %s to stop it earlier)",
             dt_util.as_local(dt_util.utc_from_timestamp(until)).isoformat(timespec="minutes"),
             jsonl, path,
         )
@@ -783,7 +783,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # in executor: `close()` fa il join del thread scrittore e il disarmo tocca il
         # filesystem — nessuno dei due deve girare sull'event loop.
         await self.hass.async_add_executor_job(self._diag_shutdown, True)
-        _LOGGER.warning("[diag] monitor diagnostico terminato (scadenza raggiunta)")
+        _LOGGER.warning("[diag] diagnostic monitor stopped (expiry reached)")
 
     def _diag_shutdown(self, disarm: bool = False) -> None:
         """Spegne il monitor. `disarm=True` rinomina anche la bandierina (scadenza), così
@@ -824,13 +824,13 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             # finestra utile del refresh_token. Sola lettura verso il cloud, nessun OTP.
             rinnovato, motivo = await self.hass.async_add_executor_job(self._refresh_proattivo)
             if rinnovato:
-                _LOGGER.debug("[keepalive] token rinnovato in anticipo")
+                _LOGGER.debug("[keepalive] token renewed ahead of time")
             elif motivo not in ("non_serve", "non_determinabile"):
-                _LOGGER.debug("[keepalive] rinnovo anticipato non riuscito: %s", motivo)
+                _LOGGER.debug("[keepalive] early renewal failed: %s", motivo)
             ok, detail = await self.async_check_session()
-            _LOGGER.debug("[keepalive] sessione %s — %s", "ok" if ok else "KO", detail)
+            _LOGGER.debug("[keepalive] session %s: %s", "ok" if ok else "KO", detail)
         except Exception as err:  # noqa: BLE001 — un errore di rete non deve fermare il timer
-            _LOGGER.debug("[keepalive] errore non bloccante: %s", err)
+            _LOGGER.debug("[keepalive] non-blocking error: %s", err)
 
     def _refresh_proattivo(self) -> tuple[bool, str]:
         from .core import session as SESSION
@@ -887,10 +887,10 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             self._timers.arm(STARTUP_PROBE,
                              lambda: async_call_later(self.hass, 15, self._startup_probe_cb))
         if not self.poll_enabled:
-            _LOGGER.debug("[poll] disattivato dall'interruttore")
+            _LOGGER.debug("[poll] turned off by the switch")
             return
         if self.poll_normal_min <= 0 and self.poll_charging_min <= 0:
-            _LOGGER.debug("[poll] disattivato (entrambi gli intervalli a 0)")
+            _LOGGER.debug("[poll] turned off (both intervals at 0)")
             return
         if not self._timers.is_armed(POLL):
             self._schedule_next_poll()
@@ -900,7 +900,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             await self.async_probe(force=True)
         except Exception as err:  # noqa: BLE001 — il seed non deve far fallire l'avvio
-            _LOGGER.debug("[poll] probe iniziale (seed) fallito: %s", err)
+            _LOGGER.debug("[poll] initial probe (seed) failed: %s", err)
 
     @callback
     def set_poll_enabled(self, on: bool) -> None:
@@ -939,7 +939,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             await self.async_probe(force=True)
         except Exception as err:  # noqa: BLE001 — un errore di rete non deve fermare il timer
-            _LOGGER.debug("[drive-watch] lettura non riuscita: %s", err)
+            _LOGGER.debug("[drive-watch] read failed: %s", err)
         finally:
             self._poll_busy = False
 
@@ -977,7 +977,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                 finally:
                     self._poll_busy = False
         except Exception as err:  # noqa: BLE001 — un errore non deve fermare il timer
-            _LOGGER.debug("[poll] errore non bloccante: %s", err)
+            _LOGGER.debug("[poll] non-blocking error: %s", err)
         finally:
             # rischedula SOLO se il poll è ancora attivo: se set_poll_enabled(False) è
             # arrivato durante il ciclo (await), trovava _poll_unsub=None e non poteva
@@ -993,16 +993,16 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         Si sveglia (vehicleLocation/1301) SOLO se la sonda la trova offline, per ri-portarla
         online. Risparmia 12V e riduce la contesa con l'app ufficiale."""
         plugged = self._is_plugged()
-        _LOGGER.debug("[poll] ciclo: prima lettura realtime read-only (plugged=%s)", plugged)
+        _LOGGER.debug("[poll] cycle: first read-only realtime read (plugged=%s)", plugged)
         try:
             await self.async_probe(force=True)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[poll] lettura realtime fallita: %s", err)
+            _LOGGER.debug("[poll] realtime read failed: %s", err)
         if self._online:
-            _LOGGER.debug("[poll] auto online: dati già freschi, niente sveglia")
+            _LOGGER.debug("[poll] car online: data already fresh, no wake-up")
             return
         # auto offline (A07900) → una sveglia + rilettura per riportarla online
-        _LOGGER.debug("[poll] auto offline: sveglio (localizza) e rileggo")
+        _LOGGER.debug("[poll] car offline: waking it (locate) and reading again")
         # sveglia CONDIVISA: se la macro comfort ne ha già una in volo si aspetta quella,
         # invece di spedirne una seconda che si prenderebbe un A00082 (vedi il metodo).
         await self.async_assicura_sveglia()
@@ -1010,7 +1010,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             await self.async_probe(force=True)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[poll] lettura realtime fallita: %s", err)
+            _LOGGER.debug("[poll] realtime read failed: %s", err)
 
     def _connect_car(self) -> None:
         # import qui (executor): a livello modulo causa un blocking-call warning nel loop.
@@ -1034,8 +1034,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         def on_connect(cl, u, flags, rc, props=None):
             ok = (rc == 0) or (getattr(rc, "value", 1) == 0)
             self._update({"car_connected": ok})
-            _LOGGER.info("[auto] MQTT on_connect rc=%s → %s (sub %s)",
-                         rc, "connesso" if ok else "RIFIUTATO", topic if ok else "-")
+            _LOGGER.info("[car] MQTT on_connect rc=%s → %s (sub %s)",
+                         rc, "connected" if ok else "REFUSED", topic if ok else "-")
             if ok:
                 cl.subscribe(topic, qos=1)
             if self._diag is not None:
@@ -1044,7 +1044,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
         def on_disconnect(cl, u, *a):
             self._update({"car_connected": False})
-            _LOGGER.info("[auto] MQTT disconnesso")
+            _LOGGER.info("[car] MQTT disconnected")
             if self._diag is not None:
                 # uptime della sessione appena caduta: sessioni cortissime = flapping.
                 up = round(time.time() - self._mqtt_up_ts, 1) if self._mqtt_up_ts else None
@@ -1089,7 +1089,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                 self._car.disconnect()
                 self._car.loop_stop()
             except Exception as err:  # noqa: BLE001 — lo stop non deve far fallire l'unload
-                _LOGGER.debug("[auto] errore in async_stop: %s", err)
+                _LOGGER.debug("[car] error in async_stop: %s", err)
             self._car = None
 
     def _on_car_message(self, c, u, msg) -> None:
@@ -1097,7 +1097,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             obj = json.loads(msg.payload.decode("utf-8"))
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[auto] payload MQTT non decodificabile: %s", err)
+            _LOGGER.debug("[car] MQTT payload cannot be decoded: %s", err)
             return
         content = obj.get("content", obj)
         data = content.get("data", {}) if isinstance(content, dict) else {}
@@ -1106,7 +1106,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         svc = str(content.get("serviceType")) if isinstance(content, dict) else ""
         now = time.time()
         now_dt = dt_util.utcnow()
-        _LOGGER.debug("[auto] messaggio ricevuto (svc %s): %d campi", svc or "?", len(data))
+        _LOGGER.debug("[car] message received (svc %s): %d fields", svc or "?", len(data))
 
         patch = {"last_seen": now_dt}
 
@@ -1427,7 +1427,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             await self.async_send_command("localizza")
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[sveglia] localizza non riuscito: %s", err)
+            _LOGGER.debug("[wake] locate failed: %s", err)
 
     async def async_assicura_sveglia(self) -> None:
         """Sveglia l'auto UNA volta sola: chi arriva mentre un `localizza` è già in volo
@@ -1564,7 +1564,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             if busy_will_retry and any(code in m for code in CMD.RETRYABLE_CODES):
                 m = "Auto occupata con un altro comando: riprovo appena si libera ⏳"
             msgs.append(m)
-            _LOGGER.info("[cmd] %s", m)
+            _LOGGER.info("[cmd] %s", translate_status(m, "en"))
             self._update({"cmd_status": m[:STATO_MAX]})
 
         def avvisa(m):
@@ -1617,7 +1617,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                     self._update({"cmd_status": finale})
             except Exception as err:  # noqa: BLE001
                 finale = esito
-                _LOGGER.debug("[cmd] esito con avvisi non pubblicato: %s", err)
+                _LOGGER.debug("[cmd] outcome with warnings not published: %s", err)
         return finale
 
     def _instrada_rimedio(self, err: Exception, dal_loop: bool = True) -> str:
@@ -1689,7 +1689,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         from .core import wake as WAKE
 
         def emit(m):
-            _LOGGER.info("[wake] %s", m)
+            _LOGGER.info("[wake] %s", translate_status(m, "en"))
             self._update({"wake_status": str(m)[:255]})
 
         self._update({"last_wake": dt_util.utcnow()})
@@ -1807,7 +1807,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         from .core import probe as PROBE
 
         def emit(m):
-            _LOGGER.info("[probe] %s", m)
+            _LOGGER.info("[probe] %s", translate_status(m, "en"))
             self._update({"probe_status": str(m)[:255]})
 
         # force=True (poll periodico): ignora il cooldown della sonda.
@@ -1884,7 +1884,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         accende BREVEMENTE il clima (unico modo per accendere l'alta tensione), legge i dati
         reali, poi rispegne il clima. ⚠️ ATTUA sull'auto: il clima resta acceso ~1 minuto."""
         def emit(m):
-            _LOGGER.info("[refresh] %s", m)
+            _LOGGER.info("[refresh] %s", translate_status(m, "en"))
             self._update({"probe_status": str(m)[:255]})
 
         # 1) lettura immediata: se l'HV è già acceso, è già tutto fresco
@@ -1908,7 +1908,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             try:
                 await self.async_probe(force=True)
             except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("[refresh] lettura realtime fallita: %s", err)
+                _LOGGER.debug("[refresh] realtime read failed: %s", err)
             if self._is_hv_on():
                 got = True
                 break
@@ -1917,7 +1917,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         try:
             await self.async_send_command("clima_off")
         except Exception as err:  # noqa: BLE001
-            _LOGGER.debug("[refresh] spegnimento clima fallito: %s", err)
+            _LOGGER.debug("[refresh] switching the climate off failed: %s", err)
         emit("Stato aggiornato con dati reali ✅" if got
              else "L'auto non si è accesa in tempo — riprova, o si aggiornerà al prossimo viaggio")
 
@@ -2099,7 +2099,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                     DATA_VEHICLE_BRAND: _derive_brand(full or nick),
                     **caps}
         except Exception as err:  # noqa: BLE001 — best-effort, non deve far fallire il setup
-            _LOGGER.debug("[veicolo] identità non recuperata: %s", err)
+            _LOGGER.debug("[vehicle] identity not retrieved: %s", err)
             return None
 
     async def async_check_session(self) -> tuple[bool, str]:

@@ -59,7 +59,7 @@ class Omoda9CommandButton(Omoda9Entity, ButtonEntity):
         try:
             await self.coordinator.async_send_command(self._key)
         except Exception:  # noqa: BLE001
-            _LOGGER.exception("Omoda9: comando «%s» non riuscito", self._key)
+            _LOGGER.exception("Omoda9: command '%s' failed", self._key)
 
 
 class RetryRefusedFunctionsButton(Omoda9Entity, ButtonEntity):
@@ -116,4 +116,4 @@ class Omoda9ActionButton(Omoda9Entity, ButtonEntity):
         try:
             await self._action()
         except Exception:  # noqa: BLE001
-            _LOGGER.exception("Omoda9: azione «%s» non riuscita", self._raw_name)
+            _LOGGER.exception("Omoda9: action '%s' failed", self._raw_name)

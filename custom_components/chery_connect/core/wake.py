@@ -265,11 +265,11 @@ def _bff_login(ctx, _allow_refresh=True):
         # del corpo. Il corpo stesso resta a DEBUG, perche' home-assistant.log e' il file che
         # la gente allega alle issue pubbliche.
         _LOGGER.warning(
-            "Omoda9 login BFF: HTTP %s con un corpo non-JSON (%s, %d byte). "
-            "Sessione trattata come non valida. [%s]",
-            r.status_code, r.headers.get("content-type", "senza content-type"),
+            "Omoda9 login BFF: HTTP %s with a non-JSON body (%s, %d bytes). "
+            "Session treated as not valid. [%s]",
+            r.status_code, r.headers.get("content-type", "no content-type"),
             len(r.content or b""), _regione(ctx))
-        _LOGGER.debug("Omoda9 login BFF: corpo non-JSON: %s", (r.text or "")[:300])
+        _LOGGER.debug("Omoda9 login BFF: non-JSON body: %s", (r.text or "")[:300])
         return None, None
     d = j.get("data", {}) if isinstance(j, dict) else None
     # P1-3: il gate del refresh sta sull'ASSENZA di userToken, non sul solo `data` non-dict.
@@ -282,7 +282,7 @@ def _bff_login(ctx, _allow_refresh=True):
         # vuoto arrivano all'utente come la stessa identica frase. `code` e' il codice
         # d'errore del server, non un dato personale; il `message` resta a DEBUG.
         _LOGGER.warning(
-            "Omoda9 login BFF: HTTP %s rifiutato, code=%s, nessun userToken (data: %s). [%s]",
+            "Omoda9 login BFF: HTTP %s refused, code=%s, no userToken (data: %s). [%s]",
             r.status_code, _code_of(j), _chiavi(d), _regione(ctx))
         _LOGGER.debug("Omoda9 login BFF: message=%s", str(j.get("message"))[:200] if isinstance(j, dict) else "-")
         # sessione scaduta: prova UN rinnovo automatico del token e ritenta una sola volta.
@@ -292,12 +292,12 @@ def _bff_login(ctx, _allow_refresh=True):
         # un piano piu' sotto. Su un PRIMO login il motivo atteso e' "assente": leggerne un
         # altro dice che il flusso e' arrivato dove non doveva.
         if not _allow_refresh:
-            _LOGGER.warning("Omoda9 login BFF: rinnovo gia' tentato in questo giro, non ritento.")
+            _LOGGER.warning("Omoda9 login BFF: renewal already tried in this round, not trying again.")
             return None, None
         rinnovato, motivo = _refresh_token_detail(ctx)
-        _LOGGER.warning("Omoda9 login BFF: rinnovo automatico %s%s.",
-                        "riuscito" if rinnovato else "non riuscito",
-                        "" if rinnovato else f" ({motivo or 'senza motivo'})")
+        _LOGGER.warning("Omoda9 login BFF: automatic renewal %s%s.",
+                        "succeeded" if rinnovato else "failed",
+                        "" if rinnovato else f" ({motivo or 'no reason given'})")
         if rinnovato:
             return _bff_login(ctx, _allow_refresh=False)
         return None, None

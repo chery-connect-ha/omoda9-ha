@@ -271,7 +271,7 @@ def leggi(ctx, token, tuid) -> dict:
     except Exception as err:  # noqa: BLE001
         # Volutamente a livello DEBUG: non sapere i permessi è una condizione NORMALE e
         # innocua (si spedisce come prima). Un WARNING a ogni avvio sarebbe solo rumore.
-        _LOGGER.debug("[permessi] lettura non riuscita (%s) → si procede come sempre", err)
+        _LOGGER.debug("[permissions] read failed (%s) → going on as always", err)
         return IGNOTO
 
 

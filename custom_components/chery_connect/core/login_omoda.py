@@ -65,7 +65,7 @@ def _hdr_form(path):
 def invia(email):
     """Invia il codice OTP via email. Ritorna True/False (H7: l'esito è il valore di
     ritorno; il __main__ stampa la sentinella `RESULT: OK/FAIL` per session.request_otp)."""
-    print("Risolvo il captcha…")
+    print("Handling the captcha…")
     cv = C.risolvi()
     if not cv:
         _motivo("il captcha del server non è stato risolto: riprova fra poco"); return False
@@ -80,7 +80,7 @@ def invia(email):
     # già stato ristretto; questo ramo era rimasto indietro.
     print(f"sendMailCode -> HTTP {r.status_code} key={j.get('key')} msg={j.get('msg')}")
     if j.get("ok") or j.get("key") == "operation.successful":
-        print("✅ Codice inviato all'email. Ora: python3 login_omoda.py token <email> <codice>")
+        print("✅ Code sent by email. Now: python3 login_omoda.py token <email> <code>")
         return True
     if j.get("key") == "email.not.exists":
         _motivo("indirizzo e-mail non riconosciuto come account: controlla quello registrato "
@@ -97,8 +97,8 @@ def _mask(numero):
 
 def invia_sms(mobile, area="39"):
     mobile = mobile.lstrip("+").replace(" ", "")
-    print(f"[SMS] invio codice al numero +{area} {_mask(mobile)}")
-    print("Risolvo il captcha…")
+    print(f"[SMS] sending the code to the number +{area} {_mask(mobile)}")
+    print("Handling the captcha…")
     cv = C.risolvi()
     if not cv:
         _motivo("il captcha del server non è stato risolto: riprova fra poco"); return False
@@ -127,7 +127,7 @@ def invia_sms(mobile, area="39"):
     # questa riga finisce nel log che l'utente allega alle issue pubbliche.
     print(f"sendSmsCode -> HTTP {esito.stato} key={j.get('key')} msg={j.get('msg')}")
     if j.get("ok") or j.get("key") == "operation.successful":
-        print("✅ Codice SMS inviato.")
+        print("✅ SMS code sent.")
         return True
     _motivo(f"il server ha rifiutato la richiesta di invio (key={j.get('key')})")
     return False
@@ -179,13 +179,13 @@ def token(email, code, sms=False, area="39"):
         if tok: win = j; break
         time.sleep(0.5)
     if not win:
-        print("❌ nessuna combinazione ha funzionato (codice scaduto/sbagliato o campi diversi)."); return False
+        print("❌ no combination worked (code expired or wrong, or different fields)."); return False
     with open("token.json", "w") as fh:
         json.dump(win, fh, indent=2, ensure_ascii=False)
     os.chmod("token.json", 0o600)   # il token è una credenziale: leggibile solo dal proprietario
     tok = win.get("access_token") or (win.get("data") or {}).get("access_token")
     # LOW: non stampare il token (lo stdout può finire nei log) — solo conferma
-    print("\n✅ LOGIN OK — token salvato in token.json.")
+    print("\n✅ LOGIN OK: token saved in token.json.")
     # Stadio 2
     HB = {"Authorization": f"Bearer {tok}", "Content-Type": "application/json", "User-Agent": "okhttp/4.9.0",
           "tenant": omoda.TENANT_CODE, "channelId": omoda.CHANNEL_ID, "countryId": omoda.COUNTRY_ID,
@@ -232,8 +232,8 @@ if __name__ == "__main__":
         # nel body — è in `prova_token.build_params_mobile`, ricavata decompilando l'app e
         # confermata dal vivo. Lasciare qui un sottocomando che non può funzionare significa
         # che chi lo usa per diagnosticare conclude «il server rifiuta il mio codice».
-        print("Il conio del token per gli account SMS si fa con prova_token.py")
-        print("(OMODA_PHONE / OMODA_AREA / OMODA_OTP nell'ambiente).")
+        print("The token for SMS accounts is minted with prova_token.py")
+        print("(OMODA_PHONE / OMODA_AREA / OMODA_OTP in the environment).")
         _motivo("sottocomando non più supportato: usa prova_token.py per gli account SMS")
         _emit_result(False)
     else:

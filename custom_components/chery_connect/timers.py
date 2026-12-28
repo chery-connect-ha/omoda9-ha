@@ -66,7 +66,7 @@ class TimerRegistry:
         lasciarne due in volo — con un timer auto-rischedulante come il follow-up HV, due
         copie raddoppierebbero le letture al cloud a ogni giro."""
         if self._closing:
-            _LOGGER.debug("[timer] %s non armato: registro chiuso", nome)
+            _LOGGER.debug("[timer] %s not armed: registry closed", nome)
             return False
         self.cancel(nome)
         self._unsubs[nome] = factory()
@@ -80,7 +80,7 @@ class TimerRegistry:
         try:
             unsub()
         except Exception as err:  # noqa: BLE001 — un unsub che protesta non deve bloccare il teardown
-            _LOGGER.debug("[timer] errore cancellando %s: %s", nome, err)
+            _LOGGER.debug("[timer] error cancelling %s: %s", nome, err)
         return True
 
     def cancel_many(self, nomi) -> None:

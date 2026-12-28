@@ -144,7 +144,7 @@ def risolvi(max_tentativi=12, verbose=True):
         rep = crea()
         if not isinstance(rep, dict) or not all(
                 rep.get(k) for k in ("token", "secretKey", "originalImageBase64", "jigsawImageBase64")):
-            if verbose: print(f"  tentativo {t}: create non valido (gateway non-JSON?)")
+            if verbose: print(f"  attempt {t}: create not valid (non-JSON gateway?)")
             time.sleep(0.3)
             continue
         token, secret = rep["token"], rep["secretKey"]
@@ -155,9 +155,9 @@ def risolvi(max_tentativi=12, verbose=True):
         if d.get("repCode") == "0000":
             point_json = json.dumps(point, separators=(",", ":"))
             cv = _aes_b64(f"{token}---{point_json}", secret)
-            if verbose: print(f"  ✅ captcha risolto al tentativo {t} (x={x}). cv={cv[:32]}…")
+            if verbose: print(f"  ✅ captcha passed at attempt {t} (x={x}). cv={cv[:32]}…")
             return cv
-        if verbose: print(f"  tentativo {t}: x={x} -> {d.get('repCode')} {d.get('repMsg')}")
+        if verbose: print(f"  attempt {t}: x={x} -> {d.get('repCode')} {d.get('repMsg')}")
         time.sleep(0.3)
     return None
 
