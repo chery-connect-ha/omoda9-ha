@@ -585,6 +585,12 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         Only a command sent with its catalogue body counts: with `params` the refusal can be
         about the values (a charging plan the car does not accept), not about the function.
 
+        A refusal also does not count while the permission list of the car is not known (not
+        read yet, or read empty because the read failed). Without the list the request was not
+        fitted to the car: a macro goes out with every function in it, and one refused function
+        gets the whole macro refused. Remembering that would disable for 90 days a control that
+        works as soon as the list is read.
+
         Args:
             command_key: Key of the command that was sent.
             params: Overrides of the catalogue body the caller passed, or None.
@@ -594,6 +600,9 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             return
         if error is None:
             changed = self.refusals.forget(command_key)
+        elif getattr(error, "code", None) == NOT_AUTHORISED_CODE and not self.ctx.permessi:
+            _LOGGER.info("[cmd] %s: not authorised, but the permission list of the car is not known; the refusal is not remembered", command_key)
+            changed = False
         elif getattr(error, "code", None) == NOT_AUTHORISED_CODE:
             self.refusals.remember(command_key, time.time())
             changed = True
