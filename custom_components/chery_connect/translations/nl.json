@@ -262,6 +262,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Niet-toegestane functies opnieuw proberen"
+      },
       "refresh_location": {
         "name": "Locatie verversen"
       },
@@ -384,6 +387,9 @@
       },
       "away_charging_energy": {
         "name": "Laadenergie buitenshuis"
+      },
+      "functions_not_authorised": {
+        "name": "Niet-toegestane functies"
       },
       "command_result": {
         "name": "Commando resultaat"

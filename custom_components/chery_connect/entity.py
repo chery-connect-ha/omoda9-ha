@@ -19,6 +19,7 @@ from homeassistant.util import slugify
 from .naming import ENGLISH_KEYS, ID_PREFIX, NAME_PREFIX
 from .const import DEFAULT_VEHICLE_NAME, DOMAIN, OPT_MAX_S
 from .coordinator import Omoda9Coordinator
+from .status_translation import translate_status
 
 
 def _flt(v):
@@ -115,6 +116,19 @@ class Omoda9Entity(CoordinatorEntity[Omoda9Coordinator]):
     # antepone al device → "Omoda 9 Battery" / "Jaecoo 7 Battery". L'entity_id resta lo stile
     # bridge "omoda9_*" (impostato esplicito sotto, da `name`/`object_id`) → storico intatto.
     _attr_has_entity_name = True
+
+    # Catalogue keys of the commands this entity exists to send. When the car is known to
+    # refuse one of them as not authorised, the entity is unavailable: Home Assistant then
+    # skips it in a script or a scene instead of failing on it. Empty for every entity that
+    # only reads, and for those whose command depends on parameters.
+    _refusal_command_keys: tuple[str, ...] = ()
+
+    @property
+    def available(self) -> bool:
+        """Unavailable while the car is known to refuse the command this entity sends."""
+        if any(self.coordinator.is_command_refused(command_key) for command_key in self._refusal_command_keys):
+            return False
+        return super().available
 
     def __init__(
         self,
@@ -245,7 +259,11 @@ class Omoda9OptimisticMixin:
             await self.coordinator.async_send_command(key, params)
             inviato = True
         except Exception as err:  # noqa: BLE001 — qualunque fallimento del comando
-            raise HomeAssistantError(f"Comando «{key}» non riuscito: {err}") from err
+            message = translate_status(
+                f"Comando «{key}» non riuscito: {err}",
+                self.coordinator.hass.config.language,
+            )
+            raise HomeAssistantError(message) from err
         finally:
             if not inviato:
                 self._clear_optimistic()

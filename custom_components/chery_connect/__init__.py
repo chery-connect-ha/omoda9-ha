@@ -228,6 +228,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not ok:
         raise ConfigEntryNotReady(detail)
 
+    # Before the platforms: an entity whose command this car refuses is created unavailable.
+    await coordinator.async_load_refusals()
+
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
     # Card Lovelace: registrata una volta sola (no-op dal secondo veicolo in poi).
@@ -258,8 +261,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # battito di rilevamento marcia (sola lettura): fa partire il refresh automatico durante un
         # viaggio. No-op se l'interruttore "Aggiornamento automatico" è spento (lo riavvia lo switch).
         coordinator.async_start_drive_watch()
-        # ricarica l'entry quando l'utente cambia le opzioni (es. intervalli di poll)
-        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        # ricarica l'entry quando l'utente cambia le opzioni (es. intervalli di poll): su Home
+        # Assistant recente lo fa il flusso delle opzioni stesso, e il listener NON deve
+        # esserci (vedi `config_flow.opzioni_con_ricarica`); qui resta per le versioni vecchie.
+        from . import config_flow as _flusso
+        if not _flusso.opzioni_con_ricarica():
+            entry.async_on_unload(entry.add_update_listener(_async_options_updated))
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         # backfill identità veicolo (nome device dinamico) per gli entry creati prima che il
         # config flow la salvasse: in background, così un eventuale reload avviene a setup finito.
@@ -275,6 +282,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Ricarica l'entry SOLO se sono cambiate davvero le opzioni.
+
+    Serve solo su Home Assistant senza `OptionsFlowWithReload`: altrove non è registrato e la
+    ricarica la fa il flusso delle opzioni (vedi `config_flow.opzioni_con_ricarica`).
 
     `add_update_listener` scatta a ogni `async_update_entry`, anche quando a cambiare è
     `entry.data` e non le opzioni. Due conseguenze, entrambe reali:
@@ -322,3 +332,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # ripulire. (L'unico uso legittimo dell'ambiente resta quello EFFIMERO dei
         # sottoprocessi di login, che vive e muore con la singola chiamata.)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete what the integration saved for a vehicle that is being removed.
+
+    Args:
+        hass: The Home Assistant instance.
+        entry: The config entry being removed.
+    """
+    from homeassistant.helpers.storage import Store
+
+    from .coordinator import refusal_store_key
+
+    await Store(hass, 1, refusal_store_key(entry.entry_id)).async_remove()
