@@ -25,14 +25,14 @@ class RefusalMemory:
     """The commands one car has refused as not authorised, and when.
 
     It exists so that a refusal observed once is not asked for again at every launch. A record
-    stops counting in two cases: it is older than `REFUSAL_TTL_S`, or it was made by another
-    version of the integration, because a new version may reach the same function through a
-    different request.
+    stops counting when it is older than `REFUSAL_TTL_S`. It survives an update of the
+    integration: an owner who updates often would otherwise meet the same refusal again after
+    every update. Whoever wants an earlier attempt has the retry button.
 
     Attributes:
         integration_version: Version of the integration running now, as in `manifest.json`.
-            Records made by any other version are ignored. An empty string is a valid version
-            and only matches records that also carry an empty string.
+            It is written into each new record for whoever reads the saved file; it does not
+            decide whether a record counts.
         records: Command key (as in the command catalogue, for example `defrost_lunotto`) to a
             dict with `at` (Unix time of the refusal, seconds) and `version` (the integration
             version that observed it).
@@ -90,12 +90,12 @@ class RefusalMemory:
             now_s: Current Unix time, in seconds.
 
         Returns:
-            True when the record exists, was made by this version and is younger than
-            `REFUSAL_TTL_S`. False in every other case, an unknown command included: not
-            knowing never disables a function.
+            True when the record exists and is younger than `REFUSAL_TTL_S`, whichever version
+            made it. False in every other case, an unknown command included: not knowing never
+            disables a function.
         """
         record = self.records.get(command_key)
-        if record is None or record["version"] != self.integration_version:
+        if record is None:
             return False
         return 0 <= now_s - record["at"] < REFUSAL_TTL_S
 
