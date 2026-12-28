@@ -1322,7 +1322,7 @@ def test_send_registra_il_sospetto_senza_toccare_il_corpo(core, cloud, ctx, capl
     with caplog.at_level(logging.DEBUG):
         commands.send(ctx, "clima_on")
 
-    righe = [r.getMessage() for r in caplog.records if "permessi" in r.getMessage()]
+    righe = [r.getMessage() for r in caplog.records if "[permissions]" in r.getMessage()]
     assert any("times" in r and "2044" in r for r in righe), righe
     assert cloud.calls_to("/asc/vehicleControl/")[0]["body"]["times"] == "15"
 

@@ -103,14 +103,14 @@ async def _async_register_adoption_service(hass: HomeAssistant) -> None:
         for entry in hass.config_entries.async_entries(DOMAIN):
             rapporto = await hass.async_add_executor_job(adotta, hass, entry, dry)
             _LOGGER.warning(
-                "Omoda9 adozione%s: %d adottate, %d sostituite, %d non migrabili, %d saltate",
-                " (prova a vuoto)" if dry else "",
+                "Omoda9 adoption%s: %d adopted, %d replaced, %d not movable, %d skipped",
+                " (dry run)" if dry else "",
                 len(rapporto["adottate"]), rapporto["sostituite"],
                 len(rapporto["non_migrabili"]), len(rapporto["saltate"]))
             for vecchio, motivo in rapporto["non_migrabili"]:
-                _LOGGER.warning("Omoda9 adozione: %s non migrabile - %s", vecchio, motivo)
+                _LOGGER.warning("Omoda9 adoption: %s not movable - %s", vecchio, motivo)
             for vecchio, motivo in rapporto["saltate"]:
-                _LOGGER.warning("Omoda9 adozione: %s saltata - %s", vecchio, motivo)
+                _LOGGER.warning("Omoda9 adoption: %s skipped - %s", vecchio, motivo)
 
     hass.services.async_register(DOMAIN, "adopt_legacy_entities", _esegui)
 
@@ -121,15 +121,15 @@ async def _async_register_adoption_service(hass: HomeAssistant) -> None:
         for entry in hass.config_entries.async_entries(DOMAIN):
             r = await recupera_storico(hass, entry, dry_run=dry)
             _LOGGER.warning(
-                "Omoda9 recupero storico%s: %d serie statistiche, %d cronologie, "
-                "%d non migrabili, %d saltate",
-                " (prova a vuoto)" if dry else "",
+                "Omoda9 history recovery%s: %d statistics series, %d state histories, "
+                "%d not movable, %d skipped",
+                " (dry run)" if dry else "",
                 len(r["statistiche"]), len(r["cronologia"]),
                 len(r["non_migrabili"]), len(r["saltate"]))
             for vecchio, nuovo in r["statistiche"]:
-                _LOGGER.warning("Omoda9 recupero: statistiche %s -> %s", vecchio, nuovo)
+                _LOGGER.warning("Omoda9 history recovery: statistics %s -> %s", vecchio, nuovo)
             for vecchio, motivo in r["non_migrabili"] + r["saltate"]:
-                _LOGGER.warning("Omoda9 recupero: %s non recuperata - %s", vecchio, motivo)
+                _LOGGER.warning("Omoda9 history recovery: %s not recovered - %s", vecchio, motivo)
 
     hass.services.async_register(DOMAIN, "recover_legacy_history", _recupera)
 
@@ -175,8 +175,8 @@ async def _async_migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> 
             continue
         if nuovo in esistenti:
             _LOGGER.warning(
-                "Omoda9: %s non rinominata in %s perche' quel nome e' gia' in uso. "
-                "Lo storico resterebbe indietro, quindi non si tocca niente.",
+                "Omoda9: %s not renamed to %s because that name is already in use. "
+                "The history would stay behind, so nothing is touched.",
                 voce.entity_id, nuovo)
             continue
         reg.async_update_entity(voce.entity_id, new_entity_id=nuovo)
@@ -186,8 +186,8 @@ async def _async_migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> 
     if not fatti:
         return
     _LOGGER.info(
-        "Omoda9: %d entita' rinominate ai nomi inglesi. Storico e statistiche seguono; "
-        "i riferimenti scritti a mano in automazioni e dashboard vanno aggiornati.", fatti)
+        "Omoda9: %d entities renamed to the English names. History and statistics follow; "
+        "references written by hand in automations and dashboards must be updated.", fatti)
 
     # Un elenco dentro un file del repository non lo apre nessuno, e la domanda che l'utente
     # si fa e' "quali sono le mie?". Home Assistant ha il posto giusto per rispondere: un

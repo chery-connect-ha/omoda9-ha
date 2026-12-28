@@ -38,6 +38,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 
 - **The sunroof movement state is shown in words.** The diagnostic sensor showed the number the car sends; it now reads "Sunroof closed", "Sunroof opening", "Sunroof fully open" and so on, in the language of Home Assistant. A code the integration does not know is shown as "Unknown" with its number. *Verified by its author on an Omoda 9.*
 
+- **The log is in English.** The messages the integration writes to the Home Assistant log were in Italian, which made a log attached to an issue hard to read for almost everybody. They are now in English, whatever the language of Home Assistant. What you see in the interface does not change: sensors and errors stay in your language.
+
 - **There is no 1.14.1.** The two fixes announced for it (scheduled charging falling back to Off, and "At home" going unavailable) are in this release instead. Whoever stays on 1.14.0 does not receive them.
 
 ### 🇮🇹 Italiano
@@ -59,6 +61,8 @@ dell'integrazione: aggiorna da **HACS → Omoda 9 / Jaecoo → Aggiorna**.
 - **Un comando rifiutato con "funzione non autorizzata" non costringe più a ricaricare l'integrazione.** L'integrazione legge una volta l'elenco delle funzioni che il costruttore permette sulla tua auto e lo teneva fino al riavvio. Se l'elenco era vecchio, per esempio perché nel frattempo il costruttore aveva tolto lo sbrinamento del lunotto da remoto, "Riscalda tutto" veniva rifiutato per intero, e funzionava solo dopo aver riconfigurato o riavviato. Ora, quando arriva quel rifiuto, l'integrazione rilegge l'elenco e riprova subito, una volta sola, senza le funzioni non permesse. Se l'elenco non è cambiato non riprova, perché il risultato sarebbe lo stesso.
 
 - **Lo stato di movimento del tetto è scritto in parole.** Il sensore diagnostico mostrava il numero inviato dall'auto; ora riporta "Tetto chiuso", "Tetto in apertura", "Tetto completamente aperto" e così via, nella lingua di Home Assistant. Un codice che l'integrazione non conosce compare come "Sconosciuto" con il suo numero. *Verificato dal suo autore su una Omoda 9.*
+
+- **Il registro è in inglese.** I messaggi che l'integrazione scrive nel registro di Home Assistant erano in italiano, e un registro allegato a una segnalazione risultava illeggibile per quasi tutti. Ora sono in inglese, qualunque sia la lingua di Home Assistant. Ciò che vedi nell'interfaccia non cambia: sensori ed errori restano nella tua lingua.
 
 - **La 1.14.1 non esce.** Le due correzioni annunciate per quella versione (la ricarica programmata che tornava su Off e "A casa" che diventava non disponibile) sono in questa. Chi resta sulla 1.14.0 non le riceve.
 

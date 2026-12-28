@@ -239,14 +239,14 @@ def request_otp(ctx, emit=lambda m: None):
                            env=_subenv(ctx))
     except subprocess.TimeoutExpired:
         emit("timeout invio OTP — riprova")
-        _LOGGER.warning("Omoda9 login: timeout invio OTP (%s)", "SMS" if phone else "email")
+        _LOGGER.warning("Omoda9 login: timeout sending the OTP (%s)", "SMS" if phone else "email")
         return False
     out = (r.stdout or "") + (r.stderr or "")
     # LOG per il debug/supporto: l'output del sottoprocesso (stato HTTP, chiave server, captcha).
     # ⚠️ DEBUG, non INFO: a INFO finirebbe in home-assistant.log di serie, e quel file l'utente
     # lo allega alle issue pubbliche. Il numero è già mascherato alla sorgente (login_omoda._mask)
     # ma il livello resta debug per prudenza: chi deve diagnosticare alza il livello e basta.
-    _LOGGER.debug("Omoda9 login: invio OTP (%s) rc=%s\n%s",
+    _LOGGER.debug("Omoda9 login: sending the OTP (%s) rc=%s\n%s",
                   "SMS" if phone else "email", r.returncode, out.strip())
     # H7: esito su returncode + sentinella stabile, non su sottostringhe localizzate
     if r.returncode == 0 and "RESULT: OK" in out:
@@ -275,7 +275,7 @@ def confirm_otp(ctx, code, emit=lambda m: None):
     # LOG per il debug/supporto: prova_token stampa la FORMA del tentativo (identità mascherata,
     # lunghezza del codice, stato HTTP, chiave server). Token redatti da prova_token._redact,
     # OTP e numero mai in chiaro. ⚠️ DEBUG e non INFO: vedi la nota in request_otp.
-    _LOGGER.debug("Omoda9 login: conio token (%s) rc=%s\n%s",
+    _LOGGER.debug("Omoda9 login: minting the token (%s) rc=%s\n%s",
                   "SMS" if _is_phone(ctx) else "email", r.returncode, out.strip())
     # H7: esito su returncode + sentinella stabile, non su sottostringhe localizzate
     if r.returncode == 0 and "RESULT: OK" in out:
@@ -311,7 +311,7 @@ def login_with_password(ctx, password, emit=lambda m: None):
         return False, "timeout conio token"
     # ⚠️ `out` è lo stdout di prova_token, che NON stampa MAI la password (solo la sua lunghezza).
     out = (r.stdout or "") + (r.stderr or "")
-    _LOGGER.debug("Omoda9 login: conio token via password rc=%s\n%s", r.returncode, out.strip())
+    _LOGGER.debug("Omoda9 login: minting the token by password rc=%s\n%s", r.returncode, out.strip())
     if r.returncode == 0 and "RESULT: OK" in out:
         # Stessa ragione del ramo OTP: la password e' gia' stata accettata, e senza il motivo
         # l'utente non ha modo di sapere che il problema sta dopo di lei.

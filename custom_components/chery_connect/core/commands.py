@@ -442,8 +442,8 @@ def _checkpassword(ctx, tuid, tentativo):
     # errati", che è la nostra INFERENZA. Ora logghiamo code + message reali (campi non sensibili).
     cp_msg = str(j.get("message") or j.get("msg") or "").strip()
     detail = f"code={code}" + (f" '{cp_msg[:100]}'" if cp_msg else "")
-    _LOGGER.warning("[taskId] checkPassword NON ha restituito un taskId → %s "
-                    "(risposta backend grezza; se non è un PIN errato la causa è qui)", detail)
+    _LOGGER.warning("[taskId] checkPassword did NOT return a taskId → %s "
+                    "(raw backend answer; if it is not a wrong PIN, the cause is here)", detail)
 
     # P2-5: un'unica interrogazione alla tabella decide rimedio E se contare per il blocco.
     # Prima erano due `if` su insiemi separati più un ramo di default: tre punti da tenere
@@ -883,8 +883,8 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
             # Quello che NON sappiamo, detto solo al log. `times` somiglia alla voce 2044, ma
             # somigliare non è mappare: il corpo non si tocca (vedi `permessi.SOSPETTI_NON_MAPPATI`).
             for chiave, voce in permessi.sospetti(body, perms_giro):
-                _LOGGER.debug("[permessi] %s: spedisco `%s` con la voce %s negata su questo "
-                              "veicolo (corrispondenza NON provata, nessuna potatura)",
+                _LOGGER.debug("[permissions] %s: sending `%s` with entry %s denied on this "
+                              "vehicle (match NOT proven, nothing pruned)",
                               cmd_key, chiave, voce)
 
         # Ciclo dei piani programmati: il backend valida anche la FORMA della lista dei giorni,
