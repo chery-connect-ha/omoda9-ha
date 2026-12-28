@@ -348,6 +348,16 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # runs, so nothing is disabled before the saved records are read.
         self.refusals = RefusalMemory("")
         self._refusal_store = None
+        # The permission list of the car as last read (entry number to 0 or 1), kept on disk so
+        # that what it denies is unavailable from the start. `ctx.permessi` is only read at the
+        # first command; until then this copy answers. Empty when the list was never read.
+        self.known_permissions: dict[int, int] = {}
+        # Catalogue keys the owner asked to try again although the list denies them. In memory
+        # only: after a restart the list decides again.
+        self._retry_granted: set[str] = set()
+        # Catalogue keys the car accepted although the list denies them. Saved: a function that
+        # worked once is never taken away again on the word of the list.
+        self._accepted_despite_list: set[str] = set()
         self.certs_dir = hass.config.path(f"{DOMAIN}_{self.vin}_certs")
         self.certs_src = cfg.get(CONF_CERTS_SRC) or ""
         self.tsp_host = cfg[CONF_TSP_HOST]
@@ -531,7 +541,74 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         integration = await async_get_integration(self.hass, DOMAIN)
         self._refusal_store = Store(self.hass, 1, refusal_store_key(self.entry.entry_id))
         saved = await self._refusal_store.async_load()
-        self.refusals = RefusalMemory(str(integration.version or ""), saved if isinstance(saved, dict) else None)
+        saved = saved if isinstance(saved, dict) else {}
+        # Two shapes on disk: the first one was the refusal records alone, keyed by command;
+        # the current one keeps them under "refusals", next to the permission list.
+        if "refusals" in saved or "permissions" in saved:
+            records = saved.get("refusals")
+            permissions = saved.get("permissions")
+            accepted = saved.get("accepted_despite_list")
+        else:
+            records, permissions, accepted = saved, None, None
+        self.refusals = RefusalMemory(str(integration.version or ""), records if isinstance(records, dict) else None)
+        self.known_permissions = {}
+        for entry_number, state in (permissions if isinstance(permissions, dict) else {}).items():
+            # JSON turns the entry numbers into strings; anything that is not a number is dropped.
+            if str(entry_number).lstrip("-").isdigit() and isinstance(state, int):
+                self.known_permissions[int(entry_number)] = state
+        self._accepted_despite_list = {str(command_key) for command_key in accepted} if isinstance(accepted, list) else set()
+
+    def _stored_state(self) -> dict:
+        """Return what is saved for this vehicle: refusals, permission list, proven exceptions."""
+        return {
+            "refusals": self.refusals.as_dict(),
+            "permissions": {str(entry_number): state for entry_number, state in self.known_permissions.items()},
+            "accepted_despite_list": sorted(self._accepted_despite_list),
+        }
+
+    def _save_stored_state(self) -> None:
+        """Schedule the saving of `_stored_state`; nothing happens before `async_load_refusals`."""
+        if self._refusal_store is not None:
+            self._refusal_store.async_delay_save(self._stored_state, 1)
+
+    def permission_list(self) -> dict[int, int]:
+        """Return the permission list of the car: the one just read, or the one saved earlier.
+
+        Returns:
+            Entry number to 0 (denied) or 1 (allowed). Empty when the list was never read.
+        """
+        return self.ctx.permessi or self.known_permissions
+
+    def is_command_denied(self, command_key: str) -> bool:
+        """Tell whether the permission list of the car condemns a command sent as catalogued.
+
+        Args:
+            command_key: Key of the command in the catalogue.
+
+        Returns:
+            True when the list is known and no route in it lets the command through. False
+            when the list is not known or the command is not in the catalogue.
+        """
+        from .core import commands as CMD
+
+        command = dict(CMD.COMMANDS).get(command_key)
+        return bool(command) and bool(CMD.permission_outlook(command, self.permission_list()))
+
+    def is_command_blocked(self, command_key: str) -> bool:
+        """Tell whether the control of a command must be unavailable on this car.
+
+        Two reasons: the car refused the command (see `is_command_refused`), or its permission
+        list denies it. The second gives way in two cases: the owner pressed the retry button
+        in this run, or the car accepted the command once in spite of the list.
+
+        Args:
+            command_key: Key of the command in the catalogue.
+        """
+        if self.is_command_refused(command_key):
+            return True
+        if command_key in self._retry_granted or command_key in self._accepted_despite_list:
+            return False
+        return self.is_command_denied(command_key)
 
     def is_command_refused(self, command_key: str) -> bool:
         """Tell whether this car is known to refuse a command as not authorised.
@@ -554,14 +631,15 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         Returns:
             Four lists of dicts, under `refused` (the car answered "not authorised"; each dict
             also carries `since` and `retry_after`, Unix seconds), `denied` (the permission
-            list condemns the command, not yet tried), `allowed` (the list does not condemn it)
-            and `not_known` (the list has not been read yet, which happens at the first
-            command). Every dict has `key` (catalogue key) and `name` (catalogue name).
+            list condemns the command), `allowed` (the list does not condemn it, or the car
+            accepted the command in spite of the list) and `not_known` (the list was never
+            read, which lasts until the first command of a new installation). Every dict has
+            `key` (catalogue key) and `name` (catalogue name).
         """
         from .core import commands as CMD
         from .refusals import REFUSAL_TTL_S
 
-        perms = self.ctx.permessi
+        perms = self.permission_list()
         report: dict[str, list[dict]] = {"refused": [], "denied": [], "allowed": [], "not_known": []}
         for command_key, command in CMD.COMMANDS:
             if command_key.endswith("_off") or command_key == "ricarica_stop":
@@ -572,7 +650,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                 report["refused"].append({**entry, "since": refused_at, "retry_after": refused_at + REFUSAL_TTL_S})
             elif not perms:
                 report["not_known"].append(entry)
-            elif CMD.permission_outlook(command, perms):
+            elif CMD.permission_outlook(command, perms) and command_key not in self._accepted_despite_list:
                 report["denied"].append(entry)
             else:
                 report["allowed"].append(entry)
@@ -596,23 +674,32 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             params: Overrides of the catalogue body the caller passed, or None.
             error: What the send raised, or None when the car accepted the command.
         """
+        # A send is the only moment the list is read: keep the saved copy in step with it.
+        changed = False
+        if self.ctx.permessi and self.ctx.permessi != self.known_permissions:
+            self.known_permissions = dict(self.ctx.permessi)
+            changed = True
         if params:
+            if changed:
+                self._save_stored_state()
+                self.async_update_listeners()
             return
         if error is None:
-            changed = self.refusals.forget(command_key)
+            changed = self.refusals.forget(command_key) or changed
+            if self.is_command_denied(command_key) and command_key not in self._accepted_despite_list:
+                # The list was wrong about this one: never block it on the word of the list again.
+                self._accepted_despite_list.add(command_key)
+                changed = True
+                _LOGGER.info("[cmd] %s: accepted by the car although its permission list denies it; it stays available", command_key)
         elif getattr(error, "code", None) == NOT_AUTHORISED_CODE and not self.ctx.permessi:
             _LOGGER.info("[cmd] %s: not authorised, but the permission list of the car is not known; the refusal is not remembered", command_key)
-            changed = False
         elif getattr(error, "code", None) == NOT_AUTHORISED_CODE:
             self.refusals.remember(command_key, time.time())
             changed = True
             _LOGGER.warning("[cmd] %s: not authorised on this car; its controls are disabled until the refusal expires", command_key)
-        else:
-            changed = False
         if not changed:
             return
-        if self._refusal_store is not None:
-            self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
+        self._save_stored_state()
         self.async_update_listeners()
 
     async def async_retry_refused_functions(self) -> int:
@@ -621,18 +708,24 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         It exists for the owner who knows a permission has changed (a subscription renewed, a
         function enabled by the dealer) and does not want to wait for the refusal to expire.
         Nothing is sent to the car: the controls become available, and the next press of each
-        is a real attempt. A function still refused is remembered again at that press.
+        is a real attempt. A function still refused is remembered again at that press. The
+        controls the permission list denies are opened too, until Home Assistant restarts.
 
         Returns:
-            How many refusals were forgotten.
+            How many controls were opened: refusals forgotten plus commands denied by the list.
         """
+        from .core import commands as CMD
+
         forgotten_count = self.refusals.forget_all()
-        if forgotten_count:
-            _LOGGER.info("[cmd] %d remembered refusal(s) forgotten on request: their controls can be tried again", forgotten_count)
-            if self._refusal_store is not None:
-                self._refusal_store.async_delay_save(self.refusals.as_dict, 1)
+        denied_keys = {command_key for command_key, _command in CMD.COMMANDS if self.is_command_denied(command_key)}
+        newly_granted_count = len(denied_keys - self._retry_granted)
+        self._retry_granted |= denied_keys
+        opened_count = forgotten_count + newly_granted_count
+        if opened_count:
+            _LOGGER.info("[cmd] %d control(s) opened on request for a new attempt", opened_count)
+            self._save_stored_state()
             self.async_update_listeners()
-        return forgotten_count
+        return opened_count
 
     async def async_start(self) -> None:
         """Avvia la connessione MQTT all'auto (paho gira in un thread proprio)."""

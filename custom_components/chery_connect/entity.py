@@ -117,16 +117,16 @@ class Omoda9Entity(CoordinatorEntity[Omoda9Coordinator]):
     # bridge "omoda9_*" (impostato esplicito sotto, da `name`/`object_id`) → storico intatto.
     _attr_has_entity_name = True
 
-    # Catalogue keys of the commands this entity exists to send. When the car is known to
-    # refuse one of them as not authorised, the entity is unavailable: Home Assistant then
+    # Catalogue keys of the commands this entity exists to send. When the car refused one of
+    # them as not authorised, or its permission list denies it, the entity is unavailable: Home Assistant then
     # skips it in a script or a scene instead of failing on it. Empty for every entity that
     # only reads, and for those whose command depends on parameters.
     _refusal_command_keys: tuple[str, ...] = ()
 
     @property
     def available(self) -> bool:
-        """Unavailable while the car is known to refuse the command this entity sends."""
-        if any(self.coordinator.is_command_refused(command_key) for command_key in self._refusal_command_keys):
+        """Unavailable while the car refuses, or its permission list denies, the command this entity sends."""
+        if any(self.coordinator.is_command_blocked(command_key) for command_key in self._refusal_command_keys):
             return False
         return super().available
 

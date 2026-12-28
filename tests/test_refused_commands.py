@@ -14,13 +14,16 @@ from custom_components.chery_connect.refusals import REFUSAL_TTL_S, RefusalMemor
 
 REAR_DEFROST_SWITCH = "switch.chery_connect_rear_window_heating"
 REAR_DEFROST_COMMAND = "defrost_lunotto"
+CHARGING_SWITCH = "switch.chery_connect_charging"
+DRIVER_SEAT_SWITCH = "switch.chery_connect_driver_seat_heating"
 PERMISSIONS_SENSOR = "sensor.chery_connect_functions_not_authorised"
 RETRY_BUTTON = "button.chery_connect_retry_functions_not_authorised"
 
 # The permission list of the owner's Omoda 5 EV, for the entries these tests touch: rear defrost
-# (232) and start charging (220) denied, climate (204) and the rest allowed. A refusal counts
-# only while a list like this is known, so the tests that expect one to be remembered set it.
-OWNER_CAR_PERMISSIONS = {232: 0, 2321: 0, 220: 0, 2201: 0, 204: 1, 215: 1, 2151: 1}
+# (232, and its two other routes 20411 and 20910) and start charging (220) denied, climate (204)
+# and the rest allowed. A refusal counts only while a list like this is known, so the tests that
+# expect one to be remembered set it.
+OWNER_CAR_PERMISSIONS = {232: 0, 2321: 0, 20411: 0, 20910: 0, 220: 0, 2201: 0, 204: 1, 215: 1, 2151: 1}
 
 # An arbitrary instant (Unix seconds) the unit tests measure the 90 days from.
 _REFUSED_AT_S = 1_800_000_000.0
@@ -61,13 +64,12 @@ def test_a_refusal_is_believed_for_ninety_days():
     assert REFUSAL_TTL_S == 90 * 24 * 3600
 
 
-def test_a_refusal_seen_by_another_version_is_tried_again():
-    """A new version may reach the same function through a different request."""
+def test_a_refusal_survives_an_update_of_the_integration():
+    """An owner who updates often must not meet the same refusal again after every update."""
     saved = RefusalMemory("2.0.0")
     saved.remember(REAR_DEFROST_COMMAND, _REFUSED_AT_S)
 
-    assert RefusalMemory("2.0.0", saved.as_dict()).is_refused(REAR_DEFROST_COMMAND, _REFUSED_AT_S + 1)
-    assert not RefusalMemory("2.0.1", saved.as_dict()).is_refused(REAR_DEFROST_COMMAND, _REFUSED_AT_S + 1)
+    assert RefusalMemory("2.0.1", saved.as_dict()).is_refused(REAR_DEFROST_COMMAND, _REFUSED_AT_S + 1)
 
 
 def test_not_knowing_never_disables_a_function():
@@ -241,3 +243,86 @@ async def test_a_refusal_is_not_remembered_while_the_permission_list_is_not_know
 
     assert not coordinator.is_command_refused(REAR_DEFROST_COMMAND)
     assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
+
+
+async def _learn_the_permission_list(hass, coordinator):
+    """Make the coordinator know the owner's permission list, as after the first command.
+
+    Args:
+        hass: The Home Assistant test instance.
+        coordinator: The coordinator of the running integration.
+    """
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
+    coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+
+
+async def test_what_the_permission_list_denies_is_unavailable_without_sending_anything(hass, integrazione_avviata, cloud):
+    coordinator = _coordinator(hass, integrazione_avviata)
+    assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
+
+    await _learn_the_permission_list(hass, coordinator)
+
+    assert hass.states.get(REAR_DEFROST_SWITCH).state == "unavailable"
+    assert hass.states.get(CHARGING_SWITCH).state == "unavailable"
+    assert hass.states.get(DRIVER_SEAT_SWITCH).state != "unavailable"
+    assert not coordinator.is_command_refused(REAR_DEFROST_COMMAND)
+
+
+async def test_the_permission_list_is_saved_and_blocks_from_the_start_of_the_next_run(hass, integrazione_avviata, cloud):
+    coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
+    await coordinator.async_send_command("clima_on")
+    await coordinator._refusal_store.async_save(coordinator._stored_state())
+
+    await hass.config_entries.async_reload(integrazione_avviata.entry_id)
+    await hass.async_block_till_done()
+
+    restarted = _coordinator(hass, integrazione_avviata)
+    assert restarted.ctx.permessi is None
+    assert restarted.known_permissions == OWNER_CAR_PERMISSIONS
+    assert hass.states.get(REAR_DEFROST_SWITCH).state == "unavailable"
+
+
+async def test_the_retry_button_opens_what_the_list_denies_and_a_new_refusal_closes_it(hass, integrazione_avviata, cloud):
+    coordinator = _coordinator(hass, integrazione_avviata)
+    await _learn_the_permission_list(hass, coordinator)
+
+    await hass.services.async_call("button", "press", {"entity_id": RETRY_BUTTON}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
+
+    cloud.on("/asc/vehicleControl/", code="A00084")
+    with pytest.raises(Exception):
+        await coordinator.async_send_command(REAR_DEFROST_COMMAND)
+    await hass.async_block_till_done()
+
+    assert coordinator.is_command_refused(REAR_DEFROST_COMMAND)
+    assert hass.states.get(REAR_DEFROST_SWITCH).state == "unavailable"
+
+
+async def test_a_command_the_car_accepts_in_spite_of_the_list_is_never_blocked_again(hass, integrazione_avviata, cloud):
+    coordinator = _coordinator(hass, integrazione_avviata)
+    await _learn_the_permission_list(hass, coordinator)
+    await hass.services.async_call("button", "press", {"entity_id": RETRY_BUTTON}, blocking=True)
+
+    await coordinator.async_send_command(REAR_DEFROST_COMMAND)
+    await coordinator._refusal_store.async_save(coordinator._stored_state())
+    await hass.config_entries.async_reload(integrazione_avviata.entry_id)
+    await hass.async_block_till_done()
+
+    restarted = _coordinator(hass, integrazione_avviata)
+    assert restarted.is_command_denied(REAR_DEFROST_COMMAND)
+    assert not restarted.is_command_blocked(REAR_DEFROST_COMMAND)
+    assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
+
+
+async def test_the_records_saved_by_the_first_format_are_still_read(hass, integrazione_avviata, cloud):
+    """The first format on disk was the refusal records alone, keyed by command."""
+    coordinator = _coordinator(hass, integrazione_avviata)
+    await coordinator._refusal_store.async_save({REAR_DEFROST_COMMAND: {"at": 4_000_000_000.0, "version": "2.0.0-beta.5"}})
+
+    await coordinator.async_load_refusals()
+
+    assert set(coordinator.refusals.records) == {REAR_DEFROST_COMMAND}
+    assert coordinator.known_permissions == {}
