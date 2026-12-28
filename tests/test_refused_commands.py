@@ -17,6 +17,11 @@ REAR_DEFROST_COMMAND = "defrost_lunotto"
 PERMISSIONS_SENSOR = "sensor.chery_connect_functions_not_authorised"
 RETRY_BUTTON = "button.chery_connect_retry_functions_not_authorised"
 
+# The permission list of the owner's Omoda 5 EV, for the entries these tests touch: rear defrost
+# (232) and start charging (220) denied, climate (204) and the rest allowed. A refusal counts
+# only while a list like this is known, so the tests that expect one to be remembered set it.
+OWNER_CAR_PERMISSIONS = {232: 0, 2321: 0, 220: 0, 2201: 0, 204: 1, 215: 1, 2151: 1}
+
 # An arbitrary instant (Unix seconds) the unit tests measure the 90 days from.
 _REFUSED_AT_S = 1_800_000_000.0
 
@@ -75,6 +80,7 @@ def test_not_knowing_never_disables_a_function():
 
 async def test_a_not_authorised_command_makes_its_switch_unavailable(hass, integrazione_avviata, cloud):
     coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
     cloud.on("/asc/vehicleControl/", code="A00084")
 
@@ -89,6 +95,7 @@ async def test_a_not_authorised_command_makes_its_switch_unavailable(hass, integ
 async def test_a_not_authorised_command_makes_its_button_unavailable(hass, integrazione_avviata, cloud):
     """Commands without a switch of their own are sent by a catalogue button."""
     coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     button = _button_entity_id(hass, coordinator, "trova_auto")
     assert hass.states.get(button).state != "unavailable"
     cloud.on("/asc/vehicleControl/", code="A00084")
@@ -103,6 +110,7 @@ async def test_a_not_authorised_command_makes_its_button_unavailable(hass, integ
 async def test_the_next_launch_does_not_send_the_refused_command(hass, integrazione_avviata, cloud):
     """The owner's case: the second launch of the same script must not ask again."""
     coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     cloud.on("/asc/vehicleControl/", code="A00084")
     with pytest.raises(Exception):
         await coordinator.async_send_command(REAR_DEFROST_COMMAND)
@@ -154,6 +162,7 @@ async def test_a_refusal_with_parameters_is_not_remembered(hass, integrazione_av
 
 async def test_the_refusal_survives_a_restart(hass, integrazione_avviata, cloud):
     coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     cloud.on("/asc/vehicleControl/", code="A00084")
     with pytest.raises(Exception):
         await coordinator.async_send_command(REAR_DEFROST_COMMAND)
@@ -172,7 +181,7 @@ async def test_the_sensor_lists_what_is_refused_and_what_is_allowed(hass, integr
 
     # the permission list of the owner's car, for the entries that matter here:
     # rear defrost (232) and start charging (220) denied, climate (204) allowed
-    coordinator.ctx.permessi = {232: 0, 2321: 0, 220: 0, 2201: 0, 204: 1, 215: 1, 2151: 1}
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     cloud.on("/asc/vehicleControl/", code="A00084")
     with pytest.raises(Exception):
         await coordinator.async_send_command(REAR_DEFROST_COMMAND)
@@ -199,6 +208,7 @@ def test_forgetting_everything_empties_the_memory():
 
 async def test_the_retry_button_makes_the_refused_control_available_and_sends_nothing(hass, integrazione_avviata, cloud):
     coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = dict(OWNER_CAR_PERMISSIONS)
     cloud.on("/asc/vehicleControl/", code="A00084")
     with pytest.raises(Exception):
         await coordinator.async_send_command(REAR_DEFROST_COMMAND)
@@ -217,3 +227,17 @@ async def test_the_retry_button_makes_the_refused_control_available_and_sends_no
     assert not coordinator.is_command_refused(REAR_DEFROST_COMMAND)
     assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
     assert sent == []
+
+
+async def test_a_refusal_is_not_remembered_while_the_permission_list_is_not_known(hass, integrazione_avviata, cloud):
+    """Measured on 2026-12-04: with the list read empty a macro goes out whole and is refused whole."""
+    coordinator = _coordinator(hass, integrazione_avviata)
+    coordinator.ctx.permessi = {}
+    cloud.on("/asc/vehicleControl/", code="A00084")
+
+    with pytest.raises(Exception):
+        await coordinator.async_send_command(REAR_DEFROST_COMMAND)
+    await hass.async_block_till_done()
+
+    assert not coordinator.is_command_refused(REAR_DEFROST_COMMAND)
+    assert hass.states.get(REAR_DEFROST_SWITCH).state != "unavailable"
