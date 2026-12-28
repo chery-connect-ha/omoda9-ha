@@ -135,13 +135,18 @@ def _unit_for_model(spec: _RtSpec, vehicle_model: str | None) -> str | None:
 
 
 # ── Mappe codice→testo per i campi enum di ricarica ──
-# I valori sono enum a 3 stati ("0"/"1"/"2", confermati dai confronti nel codice
-# dell'app `rus_car_state_model.dart`). `0` = stato a riposo verificato dal vivo
-# (auto parcheggiata non in carica). La semantica di 1/2 segue la convenzione EV;
+# I valori sono enum confermati dai confronti nel codice dell'app
+# `rus_car_state_model.dart` e dalle letture campo. `0` = stato a riposo verificato dal vivo
+# (auto parcheggiata non in carica). La semantica dei codici EV segue la convenzione nota;
 # qualunque codice non previsto resta leggibile come "Sconosciuto (N)" (vedi
 # Omoda9RealtimeSensor._live_value) → nessuna informazione persa, nessun valore inventato.
 CHARGE_STATE_MAP = {"0": "Non in ricarica", "1": "In ricarica", "2": "Ricarica completata"}
-APPT_CHARGE_STATE_MAP = {"0": "Disattivata", "1": "Attiva", "2": "In esecuzione"}
+APPT_CHARGE_STATE_MAP = {
+    "0": "Disattivata",
+    "1": "Attiva",
+    "2": "In esecuzione",
+    "4": "Ricarica completata",
+}
 FAST_GUN_MAP = {"0": "Scollegata", "1": "Collegata", "2": "Collegata (ricarica rapida)"}
 SUNROOF_MOVEMENT_MAP = {
     "1": "Tetto socchiuso",

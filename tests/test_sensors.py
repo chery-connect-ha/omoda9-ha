@@ -37,6 +37,20 @@ _A_RIPOSO = {"odometer": "4062", "dumpEnergy": "80", "totalVoltage": "0",
              "chargeState": "0"}   # NB: senza remainChargeTime
 
 
+async def test_stato_ricarica_programmata_completata(hass, integrazione_avviata):
+    """Il codice 4 osservato a sessione conclusa deve avere una descrizione stabile;
+    altri codici restano visibili senza inventare una semantica non confermata."""
+    hass.config.language = "it-IT"
+    coord = _coord(hass, integrazione_avviata)
+    ent = "sensor.chery_connect_scheduled_charging_status"
+
+    await _push_realtime(hass, coord, {"appointmentChargeState": "4"})
+    assert hass.states.get(ent).state == "Ricarica completata"
+
+    await _push_realtime(hass, coord, {"appointmentChargeState": "99"})
+    assert hass.states.get(ent).state == "Sconosciuto (99)"
+
+
 def _entita(hass, entity_id):
     """L'OGGETTO entità (non solo lo stato), per manipolarne lo stato ripristinato."""
     comp = hass.data["entity_components"]["sensor"]
