@@ -166,6 +166,7 @@ async def test_attesa_annunciata_mentre_sveglia_lauto(hass, integrazione_avviata
     Il silenzio di quei ~35 secondi è l'innesco del difetto qui sopra: l'utente ripreme
     perché nulla si muove. Il testo finisce nello stato di `sensor.chery_connect_command_result`,
     che Home Assistant tronca a 255 caratteri → deve starci con margine."""
+    hass.config.language = "en"
     monkeypatch.setattr(switch_mod, "MACRO_WAKE_WAIT", 0.05)
     coord = _coordinator(hass, integrazione_avviata)
     coord._last_msg_ts = 0.0                            # ← l'auto dorme
@@ -174,8 +175,7 @@ async def test_attesa_annunciata_mentre_sveglia_lauto(hass, integrazione_avviata
     await hass.async_block_till_done()
 
     avviso = coord.data.get("cmd_status") or ""
-    assert "Waking the car" in avviso and "Sveglio l'auto" in avviso, (
-        "durante l'attesa di sveglia va pubblicata una riga bilingue su «Esito comando»")
+    assert "Waking the vehicle" in avviso and "Sveglio l'auto" not in avviso
     assert len(avviso) <= 203, "lo stato di HA si tronca: il testo deve restare corto"
 
 

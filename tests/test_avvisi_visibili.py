@@ -144,6 +144,7 @@ class _Msg:
 
 
 def _coordinator(hass, entry):
+    hass.config.language = "it-IT"
     return hass.data[DOMAIN][entry.entry_id]
 
 
@@ -216,6 +217,7 @@ async def test_gli_avvisi_non_si_trascinano_sul_comando_successivo(hass, integra
     _prepara(coord, cloud)
 
     await coord.async_send_command("clima_on", {"times": "30"})
+    await hass.async_block_till_done()
     assert AVVISO_DURATA in coord.data["cmd_status"]
 
     await coord.async_send_command("clima_on", {"times": "10"})   # durata ammessa: nulla da dire
@@ -255,6 +257,7 @@ async def test_una_conferma_arrivata_mentre_il_comando_e_in_volo(hass, integrazi
     coord = _coordinator(hass, integrazione_avviata)
     _prepara(coord, cloud)
     await coord.async_send_command("clima_on", {"times": "30"})     # comando 1: con avviso
+    await hass.async_block_till_done()
     assert AVVISO_DURATA in coord.data["cmd_status"]
 
     visto = {}

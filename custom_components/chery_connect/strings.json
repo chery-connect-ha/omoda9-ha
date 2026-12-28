@@ -306,6 +306,9 @@
       }
     },
     "button": {
+      "retry_functions_not_authorised": {
+        "name": "Retry functions not authorised"
+      },
       "refresh_location": {
         "name": "Refresh location"
       },
@@ -428,6 +431,9 @@
       },
       "away_charging_energy": {
         "name": "Energia ricarica fuori casa"
+      },
+      "functions_not_authorised": {
+        "name": "Functions not authorised"
       },
       "command_result": {
         "name": "Command result"

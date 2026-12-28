@@ -461,14 +461,11 @@ def _messaggio_checkpassword(esito, detail: str) -> str:
         return (f"Sessione scaduta [checkPassword {detail}] — riautentica dall'avviso di "
                 "Home Assistant (nuovo codice OTP)")
     if esito.reason == routing.REASON_CONFIG:
-        # Bilingue: è un messaggio d'errore mostrato all'utente e l'integrazione è usata
-        # anche fuori dall'Italia. Qui non c'è il limite dei 255 caratteri degli stati.
+        # Il messaggio viene localizzato dal coordinator quando viene pubblicato sullo
+        # stato diagnostico; il dettaglio dinamico di checkPassword resta intatto.
         return (f"Comando rifiutato dal backend [checkPassword {detail}] — non è il PIN: "
                 "l'account non ha il permesso su questa auto oppure la richiesta è stata "
-                "respinta. Riprova più tardi; se persiste servono i log. · "
-                "Rejected by the backend — this is not your PIN: the account lacks "
-                "permission for this function on this vehicle, or the request was refused. "
-                "Try again later; if it persists, logs are needed.")
+                "respinta. Riprova più tardi; se persiste servono i log.")
     return (f"PIN comandi rifiutato dal backend [checkPassword {detail}] — riconfiguralo "
             "nelle impostazioni dell'integrazione")
 
@@ -545,13 +542,12 @@ def nomi_saltati(saltati) -> str:
 
 
 def _coda_saltati(saltati, lunghezza: int, tetto: int = 255) -> str:
-    """Coda bilingue da accodare all'esito, **solo se ci sta**.
+    """Coda da accodare all'esito, **solo se ci sta**.
 
     Lo stato di `sensor.chery_connect_command_result` è troncato a 255 (`coordinator.py`): una coda che
     non entra verrebbe tagliata a metà parola, che è peggio del non dirla. Quindi o entra
     intera o non si mette (il dettaglio è comunque già passato dalla riga di avanzamento)."""
-    coda = (f" · saltate {len(saltati)} funzioni non autorizzate su questa auto · "
-            f"{len(saltati)} skipped (not authorised)")
+    coda = f" · saltate {len(saltati)} funzioni non autorizzate su questa auto"
     return coda if lunghezza + len(coda) <= tetto else ""
 
 
@@ -964,3 +960,31 @@ if __name__ == "__main__":
     # Diagnostica: elenca i comandi (NON invia nulla).
     for k, v in COMMANDS:
         print(f"{k:22s} {(v.get('path') or v.get('endpoint','')):28s} {v['body']}")
+
+
+def permission_outlook(command: dict, perms: dict | None) -> str | None:
+    """Say whether the vehicle's permission list condemns a catalogue command, without sending it.
+
+    It exists so that the owner can be shown, function by function, what the manufacturer
+    allows on the car. It applies the same steps `send` applies before a request leaves (choice
+    of the open door, pruning, verdict), on a copy of the catalogue body, so the two cannot
+    disagree about a command sent as the catalogue describes it.
+
+    Args:
+        command: One entry of `COMMANDS` (the dict, not the key).
+        perms: The vehicle's permission list as `permessi.leggi` returns it (entry number to
+            0 or 1). None or empty means the list was not read: nothing is condemned.
+
+    Returns:
+        The sentence `send` would warn with when the command is refused whatever is done, or
+        None when the list does not condemn it. None is also the answer when nothing is known.
+    """
+    if not perms:
+        return None
+    if command.get("path"):
+        return permessi.MSG_CATEGORIA_NEGATA if permessi.categoria_chiusa(command.get("categoria"), perms) else None
+    endpoint = command.get("endpoint")
+    if not endpoint:
+        return None
+    endpoint, _body, _skipped, _note = permessi.adatta(endpoint, dict(command.get("body") or {}), perms)
+    return permessi.verdetto(endpoint, perms)

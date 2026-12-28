@@ -33,6 +33,7 @@ from homeassistant.util import dt as dt_util
 from .const import (CAMPO_CLIMA, DOMAIN, MACRO_GRAZIA_S, MACRO_WAKE_WAIT,
                     MACRO_WAKE_WAIT_AWAKE, MACRO_PRESET_S, REAR_DEFROST_MAX_S)
 from .entity import Omoda9Entity, Omoda9OptimisticMixin, field_on
+from .status_translation import translate_status
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -133,6 +134,7 @@ class Omoda9ComfortSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, Res
         # the field this entity reads: it is what closes the optimism (see the mixin)
         self._opt_keys = (field,)
         self._on_cmd = on_cmd
+        self._refusal_command_keys = (on_cmd,)
         self._off_cmd = off_cmd
         self._attr_icon = icon
         self._restored: bool | None = None
@@ -240,6 +242,7 @@ class Omoda9ChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, Rest
 
     def __init__(self, coord) -> None:
         super().__init__(coord, "Omoda9 Ricarica", "ricarica", entity_id_format=ENTITY_ID_FORMAT)
+        self._refusal_command_keys = ("ricarica_start",)
         self._restored: bool | None = None
 
     async def async_added_to_hass(self) -> None:
@@ -512,12 +515,11 @@ class Omoda9ClimaMacroSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, 
         È la parte che mancava: per ~35 secondi l'interfaccia non dava alcun segno di vita
         (a differenza di ogni altro comando, che scrive i suoi passaggi su «Esito comando»),
         e il silenzio faceva ripremere il tasto — cioè l'innesco della corsa fra due cicli.
-        Testo corto e bilingue di proposito: finisce nello stato di
-        `sensor.chery_connect_command_result`, che Home Assistant tronca a 255 caratteri."""
+        Il testo finisce nello stato di `sensor.chery_connect_command_result` ed è localizzato
+        dal coordinator."""
         s = int(secondi)
         self.coordinator._update({
-            "cmd_status": f"Sveglio l'auto: il comando parte fra ~{s} s · "
-                          f"Waking the car: command goes out in ~{s} s"})
+            "cmd_status": f"Sveglio l'auto: il comando parte fra ~{s} s"})
 
     @callback
     def _set_state(self, value: bool) -> None:
@@ -577,7 +579,11 @@ class Omoda9ClimaMacroSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, 
             try:
                 await self.coordinator.async_send_command(cmd)
             except Exception as err:  # noqa: BLE001
-                raise HomeAssistantError(f"Comando «{cmd}» non riuscito: {err}") from err
+                message = translate_status(
+                    f"Comando «{cmd}» non riuscito: {err}",
+                    self.coordinator.hass.config.language,
+                )
+                raise HomeAssistantError(message) from err
             spedito = True
             # Da qui parte la finestra in cui la telemetria non viene creduta: l'auto continua
             # a pubblicare lo stato di PRIMA finché non esegue (vedi `_spento_dall_auto`).
