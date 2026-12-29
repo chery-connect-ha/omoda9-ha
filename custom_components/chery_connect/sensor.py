@@ -43,6 +43,7 @@ from .const import CHARGE_ENERGY_MAX_GAP, DOMAIN, FIELDS_AS_RICH_ENTITY
 from .coordinator import SENSORS, is_reduced_snapshot
 from .entity import Omoda9Entity, in_zona_casa
 from .naming import ID_PREFIX
+from .time_conversion import api_minutes_to_local, normalize_weekdays, shift_weekdays
 
 
 # ───────────────────────── sensori "realtime" (Round B) ─────────────────────────
@@ -134,13 +135,18 @@ def _unit_for_model(spec: _RtSpec, vehicle_model: str | None) -> str | None:
 
 
 # ── Mappe codice→testo per i campi enum di ricarica ──
-# I valori sono enum a 3 stati ("0"/"1"/"2", confermati dai confronti nel codice
-# dell'app `rus_car_state_model.dart`). `0` = stato a riposo verificato dal vivo
-# (auto parcheggiata non in carica). La semantica di 1/2 segue la convenzione EV;
+# I valori sono enum confermati dai confronti nel codice dell'app
+# `rus_car_state_model.dart` e dalle letture campo. `0` = stato a riposo verificato dal vivo
+# (auto parcheggiata non in carica). La semantica dei codici EV segue la convenzione nota;
 # qualunque codice non previsto resta leggibile come "Sconosciuto (N)" (vedi
 # Omoda9RealtimeSensor._live_value) → nessuna informazione persa, nessun valore inventato.
 CHARGE_STATE_MAP = {"0": "Non in ricarica", "1": "In ricarica", "2": "Ricarica completata"}
-APPT_CHARGE_STATE_MAP = {"0": "Disattivata", "1": "Attiva", "2": "In esecuzione"}
+APPT_CHARGE_STATE_MAP = {
+    "0": "Disattivata",
+    "1": "Attiva",
+    "2": "In esecuzione",
+    "4": "Ricarica completata",
+}
 FAST_GUN_MAP = {"0": "Scollegata", "1": "Collegata", "2": "Collegata (ricarica rapida)"}
 SUNROOF_MOVEMENT_MAP = {
     "1": "Tetto socchiuso",
@@ -486,9 +492,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     ]
     ents.append(Omoda9Battery(coord))
     ents.append(Omoda9Speed(coord))
-    # Piano di partenza programmata: dato che l'auto ci manda già a ogni sonda e che finora
-    # buttavamo via. Sola lettura — il comando `appointmentTravel` non è implementato.
+    # Scheduled departure readback comes from realtime `appointmentTravelSetVOS`;
+    # writes are handled separately by the set_departure_schedule service.
     ents.append(Omoda9DeparturePlan(coord))
+    ents.append(Omoda9DepartureDays(coord))
     # Contatori energia di ricarica casa/fuori (solo BEV: `chargingPower` esiste solo li').
     # Due entita' e non una con attributo: nella dashboard Energia una sorgente e' un'entita'.
     ents.append(Omoda9ChargedEnergy(coord, home=True))
@@ -973,24 +980,51 @@ class Omoda9TimestampSensor(_Omoda9RestoreSensor):
 GIORNI = {1: "lun", 2: "mar", 3: "mer", 4: "gio", 5: "ven", 6: "sab", 7: "dom"}
 
 
-def _orario(minuti) -> str | None:
-    """`minuti dalla mezzanotte` → "HH:MM", o None se il valore non è un orario valido."""
+def _minuti_locali(minuti) -> tuple[int, int] | None:
+    """Convert valid API minutes to local minutes and a weekday shift."""
     try:
         m = int(minuti)
     except (TypeError, ValueError):
         return None
     if not 0 <= m < 1440:
         return None
+    return api_minutes_to_local(m)
+
+
+def _orario(minuti) -> str | None:
+    """API minutes since midnight → local "HH:MM", or None if invalid."""
+    locale = _minuti_locali(minuti)
+    if locale is None:
+        return None
+    m = locale[0]
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-class Omoda9DeparturePlan(_Omoda9RestoreSensor):
-    """Piano di partenza programmata, letto dall'auto (`appointmentTravelSetVOS`).
+def _piano_partenza(coordinator) -> dict | None:
+    rt = coordinator.data.get("realtime") or {}
+    piani = rt.get("appointmentTravelSetVOS")
+    if isinstance(piani, list) and piani and isinstance(piani[0], dict):
+        return piani[0]
+    return None
 
-    **Non costa nulla:** il campo arriva già dentro il canale realtime a ogni sonda; finora lo
-    buttavamo via (0 occorrenze di `appointmentTravel` in tutto il package). Questa entità è
-    di sola LETTURA: il comando `appointmentTravel` non è implementato, quindi il piano si
-    imposta ancora dall'app ufficiale.
+
+def _giorni_partenza(piano: dict) -> list:
+    giorni = normalize_weekdays(piano.get("travelDate", piano.get("travelWeekday")))
+    locale = _minuti_locali(piano.get("travelTime"))
+    giorno_shift = locale[1] if locale is not None else 0
+    return shift_weekdays(giorni, giorno_shift)
+
+
+def _giorni_partenza_testo(giorni: list, language: str | None) -> str:
+    return ", ".join(
+        translate_status(GIORNI.get(g, str(g)), language) for g in giorni
+    )
+
+
+class Omoda9DeparturePlan(_Omoda9RestoreSensor):
+    """Scheduled departure plan read from realtime (`appointmentTravelSetVOS`).
+
+    The separate write service uses the confirmed `appointmentTravelAOS` request shape.
 
     ⚠️ **`createTime`/`updateTime`/`id` NON vengono esposti, di proposito.** Sembrano dire
     quando il piano è stato impostato e invece **il backend li rigenera a ogni interrogazione**:
@@ -1000,10 +1034,10 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
     esatto della lettura. Mostrarli significherebbe dire all'utente «impostato oggi alle 09:31»
     di un piano che non tocca da mesi.
 
-    ⚠️ `travelTime` è in minuti dalla mezzanotte **locale**, come `startTime` della ricarica
-    programmata (misurato il 2026-08-10: un piano scritto con `startTime = 0` l'app lo mostra
-    come 00:00, non 02:00). È l'unico anello dedotto per analogia fra le due funzioni, ed è
-    per questo che il collaudo prevede il confronto con l'ora mostrata dall'app."""
+    `travelTime` arriva come minuti del clock API. Il 2026-12-16 il valore letto da HA era
+    06:25 mentre l'app mostrava 07:25; si converte quindi dal clock API all'ora locale HA.
+    Quando la conversione attraversa mezzanotte, si spostano anche i giorni del piano.
+    """
 
     _attr_icon = "mdi:calendar-arrow-right"
 
@@ -1011,11 +1045,7 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
         super().__init__(coord, "Omoda9 Partenza programmata", "rt_partenza_programmata")
 
     def _piano(self) -> dict | None:
-        rt = self.coordinator.data.get("realtime") or {}
-        piani = rt.get("appointmentTravelSetVOS")
-        if isinstance(piani, list) and piani and isinstance(piani[0], dict):
-            return piani[0]
-        return None
+        return _piano_partenza(self.coordinator)
 
     def _live_value(self):
         piano = self._piano()
@@ -1033,18 +1063,42 @@ class Omoda9DeparturePlan(_Omoda9RestoreSensor):
         piano = self._piano()
         if piano is None:
             return None
-        giorni = piano.get("travelDate")
-        giorni = giorni if isinstance(giorni, list) else []
         attrs: dict = {"attiva": str(piano.get("switcher", "0")).strip() not in ("", "0", "None", "False")}
-        orario = _orario(piano.get("travelTime"))
-        if orario:
-            attrs["orario"] = orario
+        locale = _minuti_locali(piano.get("travelTime"))
+        if locale is not None:
+            minuti = locale[0]
+            attrs["orario"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
+        giorni = _giorni_partenza(piano)
         if giorni:
             attrs["giorni"] = giorni
-            attrs["giorni_testo"] = ", ".join(
-                translate_status(
-                    GIORNI.get(g, str(g)), self.coordinator.hass.config.language
-                )
-                for g in giorni
-            )
+            attrs["giorni_testo"] = _giorni_partenza_testo(
+                giorni, self.coordinator.hass.config.language)
         return attrs
+
+
+class Omoda9DepartureDays(_Omoda9RestoreSensor):
+    """Readable weekdays for the scheduled departure, without changing its time sensor."""
+
+    _attr_icon = "mdi:calendar-week"
+
+    def __init__(self, coord) -> None:
+        super().__init__(coord, "Omoda9 Giorni partenza programmata",
+                         "rt_partenza_programmata_giorni")
+
+    def _live_value(self):
+        piano = _piano_partenza(self.coordinator)
+        if piano is None:
+            return None
+        giorni = _giorni_partenza(piano)
+        if not giorni:
+            return None
+        return _giorni_partenza_testo(
+            giorni, self.coordinator.hass.config.language)
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        piano = _piano_partenza(self.coordinator)
+        if piano is None:
+            return None
+        return {"attiva": str(piano.get("switcher", "0")).strip()
+                not in ("", "0", "None", "False")}

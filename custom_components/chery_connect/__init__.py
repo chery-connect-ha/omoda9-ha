@@ -10,12 +10,14 @@ entità sono in via di completamento (vedi SHARING_TODO.md → roadmap component
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
+import voluptuous as vol
 
 from .const import DOMAIN, PLATFORMS
 
@@ -27,7 +29,16 @@ _LOGGER = logging.getLogger(__name__)
 # un'altra integrazione della piattaforma (es. `omoda_jaecoo`) installata sulla stessa macchina.
 # L'elemento invece è `chery-card` (marchio), distinto da `omoda-card`.
 _CARD_PATH = f"/{DOMAIN}_card"
+_TRANSLATIONS_CARD_URL = f"{_CARD_PATH}/card-translations.js"
 _CARD_URL = f"{_CARD_PATH}/chery-card.js"
+_TEMPERATURE_CARD_URL = f"{_CARD_PATH}/omoda-temperature-card.js"
+_TYRE_CARD_URL = f"{_CARD_PATH}/omoda-tyre-card.js"
+_VEHICLE_STATUS_CARD_URL = f"{_CARD_PATH}/omoda-vehicle-status-card.js"
+
+
+def _card_fingerprint(path: str) -> str:
+    with open(path, "rb") as card_file:
+        return hashlib.sha256(card_file.read()).hexdigest()[:12]
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -49,13 +60,91 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         from homeassistant.components.frontend import add_extra_js_url
         from homeassistant.loader import async_get_integration
 
-        # La query di versione invalida la cache del browser sulla card a ogni aggiornamento:
-        # senza, si continua a vedere la VECCHIA card (il modulo è cachato duro dal frontend).
+        # Fingerprint each script so its URL changes whenever its contents change,
+        # including changes made without an integration version bump.
         try:
             version = (await async_get_integration(hass, DOMAIN)).version
         except Exception:  # noqa: BLE001
             version = ""
-        add_extra_js_url(hass, f"{_CARD_URL}?v={version}" if version else _CARD_URL)
+        try:
+            card_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "chery-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the Chery card: %s", err)
+            card_fingerprint = ""
+        try:
+            translations_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "card-translations.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the card translations: %s", err)
+            translations_fingerprint = ""
+        try:
+            fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-temperature-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA temperature card: %s", err)
+            fingerprint = ""
+        try:
+            tyre_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-tyre-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA tyre card: %s", err)
+            tyre_fingerprint = ""
+        try:
+            vehicle_status_fingerprint = await hass.async_add_executor_job(
+                _card_fingerprint, os.path.join(lovelace_dir, "omoda-vehicle-status-card.js"))
+        except OSError as err:
+            _LOGGER.warning("Unable to fingerprint the OMODA vehicle status card: %s", err)
+            vehicle_status_fingerprint = ""
+        translations_url = _TRANSLATIONS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if translations_fingerprint:
+            query.append(f"sha={translations_fingerprint}")
+        if query:
+            translations_url += "?" + "&".join(query)
+        card_url = _CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if card_fingerprint:
+            query.append(f"sha={card_fingerprint}")
+        if query:
+            card_url += "?" + "&".join(query)
+        temperature_url = _TEMPERATURE_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if fingerprint:
+            query.append(f"sha={fingerprint}")
+        if query:
+            temperature_url += "?" + "&".join(query)
+        tyre_url = _TYRE_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if tyre_fingerprint:
+            query.append(f"sha={tyre_fingerprint}")
+        if query:
+            tyre_url += "?" + "&".join(query)
+        vehicle_status_url = _VEHICLE_STATUS_CARD_URL
+        query = []
+        if version:
+            query.append(f"v={version}")
+        if vehicle_status_fingerprint:
+            query.append(f"sha={vehicle_status_fingerprint}")
+        if query:
+            vehicle_status_url += "?" + "&".join(query)
+        versioned_urls = (
+            translations_url,
+            card_url,
+            temperature_url,
+            tyre_url,
+            vehicle_status_url,
+        )
+        for url in versioned_urls:
+            add_extra_js_url(hass, url)
     except Exception:  # noqa: BLE001 — frontend non caricato (headless) → card usabile a mano
         pass
     hass.data[f"{DOMAIN}_card"] = True
@@ -132,6 +221,146 @@ async def _async_register_adoption_service(hass: HomeAssistant) -> None:
                 _LOGGER.warning("Omoda9 history recovery: %s not recovered - %s", vecchio, motivo)
 
     hass.services.async_register(DOMAIN, "recover_legacy_history", _recupera)
+
+
+async def _async_register_departure_service(hass: HomeAssistant) -> None:
+    """Register a device-targeted service for scheduled-departure writes."""
+    if hass.services.has_service(DOMAIN, "set_departure_schedule"):
+        return
+
+    from homeassistant.helpers import config_validation as cv
+    schema = vol.Schema({
+        vol.Required("device_id"): cv.string,
+        vol.Required("main_switcher"): vol.Any(bool, int, str),
+        vol.Required("travel_time"): cv.time,
+        vol.Required("switcher"): vol.Any(bool, int, str),
+        vol.Required("travel_weekday"): vol.All(cv.ensure_list, [vol.Any(int, str)]),
+    })
+
+    async def _set_departure(call) -> dict:
+        from .core import commands as CMD
+        from .core import departure_schedule
+
+        coordinator = _coordinator_for_device(hass, call.data["device_id"])
+        departure_time = call.data["travel_time"]
+        if departure_time.second or departure_time.microsecond:
+            raise HomeAssistantError("travel_time must use whole minutes.")
+        local_minutes = departure_time.hour * 60 + departure_time.minute
+
+        try:
+            payload = departure_schedule.build_local_params(
+                main_switcher=call.data["main_switcher"],
+                travel_time=local_minutes,
+                switcher=call.data["switcher"],
+                travel_weekday=call.data["travel_weekday"],
+            )
+        except ValueError as err:
+            raise HomeAssistantError(
+                f"Invalid scheduled-departure request: {err}"
+            ) from err
+
+        try:
+            result = await coordinator.async_send_command(
+                "departure_schedule_set", params=payload
+            )
+        except CMD.CommandError as err:
+            raise HomeAssistantError(str(err)) from err
+        from .status_translation import translate_status
+
+        return {"result": translate_status(result, hass.config.language)}
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_departure_schedule",
+        _set_departure,
+        schema=schema,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+def _coordinator_for_device(hass: HomeAssistant, device_id: str):
+    """Resolve a device selector to exactly one loaded vehicle coordinator."""
+    from homeassistant.helpers import device_registry as dr
+
+    registry = dr.async_get(hass)
+    matches = [
+        coordinator
+        for entry_id, coordinator in hass.data.get(DOMAIN, {}).items()
+        if any(
+            device.id == device_id
+            for device in dr.async_entries_for_config_entry(registry, entry_id)
+        )
+    ]
+    if len(matches) != 1:
+        raise HomeAssistantError(
+            "The selected device must identify exactly one loaded Chery Connect vehicle."
+        )
+    return matches[0]
+
+
+async def _async_register_charge_service(hass: HomeAssistant) -> None:
+    """Register a device-targeted action for writing a scheduled-charging plan."""
+    if hass.services.has_service(DOMAIN, "set_charging_schedule"):
+        return
+
+    from homeassistant.helpers import config_validation as cv
+
+    schema = vol.Schema({
+        vol.Required("device_id"): cv.string,
+        vol.Required("enabled"): cv.boolean,
+        vol.Required("start_time"): cv.time,
+        vol.Required("duration_minutes"): vol.Any(int, float, str),
+    })
+
+    async def _set_charge_schedule(call) -> dict:
+        from .core import charge_schedule, commands as CMD
+        from .time_conversion import local_minutes_to_api
+
+        coordinator = _coordinator_for_device(hass, call.data["device_id"])
+        start_time = call.data["start_time"]
+        if start_time.second or start_time.microsecond:
+            raise HomeAssistantError("start_time must use whole minutes.")
+
+        local_minutes = start_time.hour * 60 + start_time.minute
+        api_minutes, _ = local_minutes_to_api(
+            local_minutes, preserve_midnight=True
+        )
+        enabled = call.data["enabled"]
+        try:
+            params = charge_schedule.build_params(
+                main_switch=int(enabled),
+                start_time=api_minutes,
+                duration_minutes=call.data["duration_minutes"],
+            )
+        except charge_schedule.ChargeScheduleError as err:
+            raise HomeAssistantError(
+                f"Invalid scheduled-charging settings: {err}"
+            ) from err
+
+        key = "ricarica_prog_on" if enabled else "ricarica_prog_off"
+        anchor = coordinator.data.get("last_seen")
+        try:
+            result = await coordinator.async_send_command(key, params=params)
+        except CMD.CommandError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        coordinator.record_charge_schedule_command(
+            enabled=enabled,
+            start_minutes=local_minutes,
+            duration_minutes=int(call.data["duration_minutes"]),
+            anchor=anchor,
+        )
+        from .status_translation import translate_status
+
+        return {"result": translate_status(result, hass.config.language)}
+
+    hass.services.async_register(
+        DOMAIN,
+        "set_charging_schedule",
+        _set_charge_schedule,
+        schema=schema,
+        supports_response=SupportsResponse.ONLY,
+    )
 
 
 async def _async_migrate_entity_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -238,6 +467,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Servizio di adozione: disponibile sempre, eseguito solo se qualcuno lo chiama.
     await _async_register_adoption_service(hass)
+    await _async_register_departure_service(hass)
+    await _async_register_charge_service(hass)
 
     # Il monitor diagnostico va armato PRIMA del primo controllo sessione. È quel
     # controllo a decidere se aprire la riautenticazione, ed è esattamente l'evento che si
@@ -245,6 +476,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # veniva mai registrato: verificato su 5 riavvii consecutivi, nel file diagnostico
     # restava un buco proprio nel momento più interessante.
     await coordinator.async_setup_diag()
+    await coordinator.async_setup_telemetry_log()
 
     # stato sessione iniziale + avvio connessione MQTT all'auto
     await coordinator.async_check_session()

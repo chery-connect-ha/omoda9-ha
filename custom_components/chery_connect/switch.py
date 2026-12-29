@@ -32,8 +32,14 @@ from homeassistant.util import dt as dt_util
 
 from .const import (CAMPO_CLIMA, DOMAIN, MACRO_GRAZIA_S, MACRO_WAKE_WAIT,
                     MACRO_WAKE_WAIT_AWAKE, MACRO_PRESET_S, REAR_DEFROST_MAX_S)
+from .core import charge_schedule
+from .core import departure_schedule
 from .entity import Omoda9Entity, Omoda9OptimisticMixin, field_on
 from .status_translation import translate_status
+from .time_conversion import (
+    api_minutes_to_local,
+    local_minutes_to_api,
+)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -42,6 +48,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     # impostabile. Restano comfort/sedili/sbrinamenti + i due switch ricarica EV.
     ricarica = Omoda9ChargeSwitch(coord)
     ricarica_prog = Omoda9ScheduledChargeSwitch(coord)
+    partenza_prog = Omoda9ScheduledDepartureSwitch(coord)
+    giorni_partenza = [
+        Omoda9DepartureWeekdaySwitch(coord, day, key)
+        for day, key in DEPARTURE_WEEKDAYS
+    ]
     parabrezza = Omoda9ComfortSwitch(
         coord, "Omoda9 Sbrinamento parabrezza", "frontWindshieldHeat", "frontWindshieldHeat",
         "defrost_parabrezza", "defrost_parabrezza_off", "mdi:car-defrost-front")
@@ -111,7 +122,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     riscalda._exclusive = raffredda
     antifurto = Omoda9TheftAlarmSwitch(coord)
     polling = Omoda9PollingSwitch(coord)
-    add([ricarica, ricarica_prog, parabrezza, disappanna, lunotto, volante,
+    add([ricarica, ricarica_prog, partenza_prog, *giorni_partenza,
+         parabrezza, disappanna, lunotto, volante,
          sedile_caldo, sedile_aria, pass_caldo, pass_aria,
          psx_caldo, psx_aria, pdx_caldo, pdx_aria,
          raffredda, riscalda, antifurto, polling])
@@ -635,14 +647,14 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     Quando si accende, costruisce il piano dalle preferenze (entità time "orario di
     inizio" + number "durata", tutti i giorni) e invia mainSwitch=1 + piano attivo;
-    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`.
+    spegnendo invia mainSwitch=0. Lo stato reale arriva dalla telemetria `chargeAppointPlans`
+    o dall'ultimo aggiornamento manuale del piano via cloud.
 
-    `startTime` è in MINUTI dalla mezzanotte. ⚠️ Il commento precedente diceva «verificato dal
-    vivo: 465 = 07:45»: non lo era — 07:45 è 465/60, un'aritmetica, e nessuno aveva mai
-    confrontato quel numero con l'ora mostrata dall'app. Quella falsa sicurezza è costata una
-    notte di indagine sul sospetto (poi smentito) che spedissimo l'ora sfasata del fuso.
-    Il riferimento è l'ora LOCALE — misurato il 2026-08-10 leggendo nell'app il piano che
-    avevamo scritto noi con `startTime = 0`: mostra 00:00, non 02:00."""
+    `startTime` è in minuti del clock API. L'entità `time` resta nell'ora locale di HA;
+    l'integrazione converte il valore in uscita e riconverte l'orario riportato dall'auto.
+    `startTime = 0` è mantenuto invariato: una prova precedente mostrava che l'app visualizza
+    quel valore come 00:00.
+    """
 
     _attr_device_class = SwitchDeviceClass.SWITCH
     _attr_icon = "mdi:calendar-clock"
@@ -663,6 +675,7 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         # Lo si dimentica solo quando un messaggio POSTERIORE al comando porta il campo: lì vince l'auto.
         self._commanded: bool | None = None
         self._commanded_anchor = None
+        self._seen_charge_schedule_command = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -671,6 +684,9 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
             self._restored = last.state == "on"
 
     def _live_on(self) -> bool | None:
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            return field_on(queried.get("mainSwitch"))
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -684,8 +700,15 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
 
     @property
     def is_on(self) -> bool | None:
+        if isinstance(self.coordinator.data.get("charge_schedule"), dict):
+            queried = self._live_on()
+            if queried is not None:
+                return queried
         if self._opt_value is not None:
             return self._opt_value
+        command = self.coordinator.data.get("charge_schedule_command")
+        if isinstance(command, dict):
+            return command.get("enabled")
         if self._commanded is not None:
             return self._commanded
         live = self._live_on()
@@ -705,6 +728,20 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         if self._commanded is not None and self._piano_dopo_il_comando():
             self._commanded = None
             self._commanded_anchor = None
+        command = self.coordinator.data.get("charge_schedule_command")
+        if command is not self._seen_charge_schedule_command:
+            self._seen_charge_schedule_command = command
+            if command is not None:
+                self._commanded = None
+                self._commanded_anchor = None
+                self._clear_optimistic()
+        if isinstance(command, dict):
+            new_plan = (
+                self.coordinator.data.get("last_seen") != command.get("anchor")
+                and "chargeAppointPlans" in (self.coordinator.data.get("msg_fields") or {})
+            )
+            if new_plan or isinstance(self.coordinator.data.get("charge_schedule"), dict):
+                self.coordinator.clear_charge_schedule_command()
         super()._handle_coordinator_update()
 
     async def _command_plan(self, key: str, target: bool, switch_status: int) -> None:
@@ -719,12 +756,35 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
             switch_status: valore di `switchStatus` nel piano spedito, 1 acceso e 0 spento.
         """
         anchor = self.coordinator.data.get("last_seen")
-        await self._run_command(key, target, {"mainSwitch": switch_status, "chargeAppointPlans": [self._plan(switch_status)]})
+        start_minutes = getattr(self.coordinator, "charge_start_minutes", None)
+        if start_minutes is None:
+            start_minutes = int(getattr(self.coordinator, "charge_start_hour", 8) or 8) * 60
+        duration_minutes = int(
+            getattr(self.coordinator, "charge_duration_minutes", 360) or 360
+        )
+        await self._run_command(
+            key,
+            target,
+            {
+                "mainSwitch": switch_status,
+                "chargeAppointPlans": [self._plan(switch_status)],
+            },
+        )
+        self.coordinator.record_charge_schedule_command(
+            enabled=target,
+            start_minutes=int(start_minutes),
+            duration_minutes=duration_minutes,
+            anchor=anchor,
+        )
         self._commanded = target
         self._commanded_anchor = anchor
 
     def _piano_auto(self) -> dict | None:
         """Il piano come lo riporta l'AUTO, non come l'abbiamo scelto noi."""
+        queried = self.coordinator.data.get("charge_schedule")
+        if isinstance(queried, dict):
+            plans = queried.get("chargeAppointPlans")
+            return plans[0] if plans and isinstance(plans[0], dict) else None
         raw = self.coordinator.data.get("fields", {}).get("chargeAppointPlans")
         if not raw:
             return None
@@ -743,10 +803,8 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         dall'app ufficiale, Home Assistant non l'avrebbe mai saputo.
 
         ⚠️ Il canale 5A02 è un diario delle VARIAZIONI: questi attributi compaiono quando il
-        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il piano completo su richiesta
-        richiederebbe una chiamata nuova (`/asd/chargeAppointManage/chargeAppointQuery`), che
-        oggi non facciamo di proposito: sarebbe traffico verso il cloud del costruttore, e va
-        deciso, non aggiunto di nascosto."""
+        piano cambia e non a ogni giro. Assenti ≠ nessun piano. Il pulsante di aggiornamento
+        esegue un singolo read-only query e mette qui il piano ricevuto dal cloud."""
         piano = self._piano_auto()
         if piano is None:
             return None
@@ -754,6 +812,7 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         try:
             minuti = int(piano["startTime"])
             if 0 <= minuti < 1440:
+                minuti, _ = api_minutes_to_local(minuti, preserve_midnight=True)
                 attrs["orario_sull_auto"] = f"{minuti // 60:02d}:{minuti % 60:02d}"
         except (KeyError, TypeError, ValueError):
             pass
@@ -772,15 +831,199 @@ class Omoda9ScheduledChargeSwitch(Omoda9OptimisticMixin, Omoda9Entity, SwitchEnt
         mins = getattr(self.coordinator, "charge_start_minutes", None)
         if mins is None:
             mins = int(getattr(self.coordinator, "charge_start_hour", 8) or 8) * 60
-        dur_h = int(getattr(self.coordinator, "charge_duration_hours", 6) or 6)
-        return {"cycleData": [1, 2, 3, 4, 5, 6, 7], "startTime": int(mins),
-                "switchStatus": switch_status, "timeConsuming": dur_h * 60}
+        start_time, _ = local_minutes_to_api(int(mins), preserve_midnight=True)
+        duration_minutes = int(
+            getattr(self.coordinator, "charge_duration_minutes", 360) or 360
+        )
+        return charge_schedule.build_plan(
+            start_time=start_time,
+            duration_minutes=duration_minutes,
+            switch_status=switch_status,
+        )
 
     async def async_turn_on(self, **kwargs) -> None:
         await self._command_plan("ricarica_prog_on", True, 1)
 
     async def async_turn_off(self, **kwargs) -> None:
         await self._command_plan("ricarica_prog_off", False, 0)
+
+
+DEPARTURE_WEEKDAYS = (
+    (1, "monday"),
+    (2, "tuesday"),
+    (3, "wednesday"),
+    (4, "thursday"),
+    (5, "friday"),
+    (6, "saturday"),
+    (7, "sunday"),
+)
+
+
+class Omoda9ScheduledDepartureSwitch(
+    Omoda9OptimisticMixin, Omoda9Entity, SwitchEntity, RestoreEntity
+):
+    """Overall departure schedule toggle; time and weekday entities hold its plan."""
+
+    _attr_device_class = SwitchDeviceClass.SWITCH
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coord) -> None:
+        super().__init__(
+            coord,
+            "Chery Connect Scheduled departure",
+            "departure_schedule",
+            object_id="chery_connect_scheduled_departure",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key="scheduled_departure",
+        )
+        self._restored: bool | None = None
+        self._commanded: bool | None = None
+        self._commanded_realtime = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self._restored = last.state == "on"
+
+    @property
+    def is_on(self) -> bool | None:
+        if self._opt_value is not None:
+            return self._opt_value
+        if self._commanded is not None:
+            return self._commanded
+        state = departure_schedule.main_switcher_from_realtime(
+            self.coordinator.data.get("realtime")
+        )
+        return bool(state) if state is not None else self._restored
+
+    def _handle_coordinator_update(self) -> None:
+        realtime = self.coordinator.data.get("realtime")
+        if (
+            self._commanded is not None
+            and realtime is not self._commanded_realtime
+            and departure_schedule.main_switcher_from_realtime(realtime) is not None
+        ):
+            self._commanded = None
+            self._commanded_realtime = None
+            self._clear_optimistic()
+        super()._handle_coordinator_update()
+
+    def _build_plan(self, main_switcher: int) -> dict:
+        minutes = getattr(self.coordinator, "departure_start_minutes", None)
+        weekdays = getattr(self.coordinator, "departure_weekdays", None)
+        weekdays_configured = getattr(
+            self.coordinator, "departure_weekdays_configured", False
+        )
+        if minutes is None or not weekdays_configured:
+            settings = departure_schedule.local_settings_from_realtime(
+                self.coordinator.data.get("realtime")
+            )
+            if settings is None:
+                raise HomeAssistantError(
+                    "Set the departure time and select at least one weekday "
+                    "before changing the schedule."
+                )
+            realtime_minutes, realtime_weekdays = settings
+            if minutes is None:
+                minutes = realtime_minutes
+            if not weekdays_configured:
+                weekdays = set(realtime_weekdays)
+
+        if not isinstance(weekdays, set) or not weekdays:
+            raise HomeAssistantError(
+                "Select at least one departure weekday before changing the schedule."
+            )
+
+        try:
+            return departure_schedule.build_local_params(
+                main_switcher=main_switcher,
+                travel_time=minutes,
+                switcher=1,
+                travel_weekday=sorted(weekdays),
+            )
+        except ValueError as err:
+            raise HomeAssistantError(
+                f"Invalid scheduled-departure settings: {err}"
+            ) from err
+
+    async def _set_schedule(self, target: bool) -> None:
+        realtime = self.coordinator.data.get("realtime")
+        params = self._build_plan(int(target))
+        await self._run_command("departure_schedule_set", target, params)
+        self._commanded = target
+        self._commanded_realtime = realtime
+        self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._set_schedule(True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._set_schedule(False)
+
+
+class Omoda9DepartureWeekdaySwitch(Omoda9Entity, SwitchEntity, RestoreEntity):
+    """Local weekday preference for the scheduled-departure plan."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:calendar-week"
+
+    def __init__(self, coord, day: int, day_name: str) -> None:
+        super().__init__(
+            coord,
+            f"Chery Connect Departure {day_name.title()}",
+            f"departure_{day_name}",
+            object_id=f"chery_connect_departure_{day_name}",
+            entity_id_format=ENTITY_ID_FORMAT,
+            translation_key=f"departure_{day_name}",
+        )
+        self._day = day
+        self._realtime_snapshot = None
+        if not isinstance(getattr(coord, "departure_weekdays", None), set):
+            coord.departure_weekdays = set()
+        if not hasattr(coord, "departure_weekdays_configured"):
+            coord.departure_weekdays_configured = False
+
+    @property
+    def is_on(self) -> bool:
+        return self._day in self.coordinator.departure_weekdays
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self.coordinator.departure_weekdays_configured = True
+            if last.state == "on":
+                self.coordinator.departure_weekdays.add(self._day)
+            else:
+                self.coordinator.departure_weekdays.discard(self._day)
+        self._sync_from_realtime()
+        self.async_write_ha_state()
+
+    def _sync_from_realtime(self) -> None:
+        realtime = self.coordinator.data.get("realtime")
+        if realtime is self._realtime_snapshot:
+            return
+        self._realtime_snapshot = realtime
+        settings = departure_schedule.local_settings_from_realtime(realtime)
+        if settings is not None:
+            _, weekdays = settings
+            self.coordinator.departure_weekdays = set(weekdays)
+            self.coordinator.departure_weekdays_configured = True
+
+    def _handle_coordinator_update(self) -> None:
+        self._sync_from_realtime()
+        super()._handle_coordinator_update()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.coordinator.departure_weekdays.add(self._day)
+        self.coordinator.departure_weekdays_configured = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.coordinator.departure_weekdays.discard(self._day)
+        self.coordinator.departure_weekdays_configured = True
+        self.async_write_ha_state()
 
 
 class Omoda9PollingSwitch(Omoda9Entity, SwitchEntity, RestoreEntity):

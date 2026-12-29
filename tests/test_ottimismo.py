@@ -275,6 +275,7 @@ async def test_la_ricarica_programmata_resta_accesa_oltre_il_tetto(hass, integra
 
     # ...e la metà complementare: quando l'auto parla del piano, vince lei.
     await _consegna(hass, coord, FX.telemetry_5a02(chargeAppointPlans="[{'switchStatus': '0', 'startTime': '465'}]"))
+    assert coord.data.get("charge_schedule_command") is None
     assert hass.states.get(RIC_PROG).state == "off", (
         "un piano arrivato dopo il comando è la verità, anche se lo smentisce")
 
