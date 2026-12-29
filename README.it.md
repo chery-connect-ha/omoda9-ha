@@ -126,12 +126,67 @@ L'integrazione include una card personalizzata e la **carica da sola** — dopo 
 compare in **Aggiungi card → Personalizzate → "Chery Card"** (nessuna risorsa da aggiungere a
 mano). È un riepilogo curato: nome del veicolo, batteria %, stato di ricarica, autonomia stimata
 e avvisi (gomme, batteria scarica, offline) mostrati **solo quando c'è qualcosa che non va**.
+Tutte le card OMODA incluse seguono la lingua del frontend di Home Assistant e supportano
+inglese, olandese, italiano e polacco.
 
 La configurazione minima funziona già:
 
 ```yaml
 type: custom:chery-card
 ```
+
+Per una schermata della temperatura ispirata all'app OMODA, aggiungi **OMODA Temperatura**:
+
+```yaml
+type: custom:omoda-temperature-card
+```
+
+Controlla l'entità clima dell'integrazione, gli interruttori disponibili per riscaldamento e
+ventilazione dei sedili, sbrinamento e disappannamento del parabrezza, riscaldamento del
+lunotto e riscaldamento del volante. Per usare entity_id diversi per clima o sedili, imposta
+`climate_entity` e sostituisci `seats` con un elenco di nomi e interruttori dei sedili. I comandi
+dei sedili, del volante e dei vetri sono sovrapposti alle rispettive posizioni nella vista
+dall'alto dell'abitacolo. I due pulsanti sopra i controlli del clima attivano le funzioni
+«Raffredda tutto» e «Riscalda tutto» dell'integrazione:
+
+```yaml
+type: custom:omoda-temperature-card
+climate_entity: climate.chery_connect_climate
+seats:
+  - name: Guidatore
+    heating: switch.chery_connect_driver_seat_heating
+    ventilation: switch.chery_connect_driver_seat_ventilation
+```
+
+Per una schermata delle gomme ispirata all'app OMODA, con pressione e temperatura di ogni
+ruota, aggiungi **OMODA Monitoraggio pneumatici**:
+
+```yaml
+type: custom:omoda-tyre-card
+```
+
+La card usa automaticamente i quattro sensori di pressione, temperatura e avviso pneumatici
+dell'integrazione. Lo stato `on` indica un avviso segnalato dal veicolo; `off` significa che non
+ci sono avvisi. Se gli entity_id sono diversi, modifica solo la ruota interessata in `tires`:
+
+```yaml
+type: custom:omoda-tyre-card
+tires:
+  - position: front_left
+    pressure: sensor.my_front_left_pressure
+    temperature: sensor.my_front_left_temperature
+    warning: binary_sensor.my_front_left_tire_warning
+```
+
+Per una vista dall'alto dello stato del veicolo, con porte e finestrini animati, tetto apribile,
+cofano e portellone, aggiungi **OMODA Stato veicolo**:
+
+```yaml
+type: custom:omoda-vehicle-status-card
+```
+
+La card legge le entità di porte, finestrini, cofano, baule, tetto, tendina del tetto e serratura.
+È di sola lettura; tocca una voce per aprire i dettagli dell'entità in Home Assistant.
 
 Opzioni (tutte facoltative):
 
@@ -141,13 +196,21 @@ Opzioni (tutte facoltative):
 | `image` | URL dell'immagine di intestazione (ha la precedenza su quella nelle opzioni dell'integrazione) |
 | `show_all: true` | Elenca anche tutte le altre entità, raggruppate |
 | `entities: [...]` | Aggiunge righe tue (id delle entità) |
+| `language` | Sovrascrittura facoltativa: `en`, `nl`, `it` o `pl` (default: lingua di Home Assistant, con fallback in inglese) |
 
-**La card mostra "Errore di configurazione" nell'app (ma funziona su desktop)?** L'integrazione
-carica la card da sola, ma l'app companion non sempre la recepisce. **Aggiungi la risorsa a mano
-una volta** e funziona: **Impostazioni → Dashboard → ⋮ (in alto a destra) → Risorse → + Aggiungi
-risorsa**, URL `/chery_connect_card/chery-card.js`, tipo **Modulo JavaScript**. Poi chiudi e riapri del
-tutto l'app (se resta lo stato vecchio, prima **Configurazione app → Debug → Reimposta cache del
-frontend**). La risorsa si aggiunge una volta sola; vale per tutte le dashboard.
+**Una card mostra "Errore di configurazione" nell'app (ma funziona su desktop)?** L'integrazione
+carica le card da sola, ma l'app companion non sempre la recepisce. **Aggiungi la risorsa a mano
+una volta**: **Impostazioni → Dashboard → ⋮ (in alto a destra) → Risorse → + Aggiungi risorsa**,
+usa `/chery_connect_card/chery-card.js` per Chery Card oppure
+`/chery_connect_card/omoda-temperature-card.js` per OMODA Temperatura oppure
+`/chery_connect_card/omoda-tyre-card.js` per OMODA Monitoraggio pneumatici oppure
+`/chery_connect_card/omoda-vehicle-status-card.js` per OMODA Stato veicolo, e scegli **Modulo
+JavaScript**. Aggiungi prima `/chery_connect_card/card-translations.js` come modulo JavaScript;
+poi aggiungi il modulo della card utilizzata. Lo script condiviso contiene tutte le traduzioni
+delle card incluse.
+Poi chiudi e riapri del tutto l'app (se resta lo stato vecchio, prima
+**Configurazione app → Debug → Reimposta cache del frontend**). La risorsa si aggiunge una volta
+sola; vale per tutte le dashboard.
 
 ## Cambiare le impostazioni in seguito
 

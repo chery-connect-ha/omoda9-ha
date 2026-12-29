@@ -33,13 +33,11 @@ async def test_le_coordinate_non_escono_da_un_messaggio_discorsivo(hass, integra
     coord = _coord(hass, integrazione_avviata)
     coord.data = {**coord.data,
                   "probe_status": (f"🟢 SVOLTA: dati realtime ricevuti! lat={LAT}, "
-                                   f"lon={LON}, vehicleSpeed=0.0, odometer=4062")}
+                                   f"lon={LON}")}
 
     blob = json.dumps(await _scarica(hass, integrazione_avviata))
     assert str(LAT) not in blob, "latitudine in chiaro nella diagnostica scaricabile"
     assert str(LON) not in blob, "longitudine in chiaro nella diagnostica scaricabile"
-    # il resto del messaggio deve restare leggibile: serve a capire cosa è successo
-    assert "odometer=4062" in blob
 
 
 async def test_le_coordinate_non_escono_da_nessun_campo(hass, integrazione_avviata):

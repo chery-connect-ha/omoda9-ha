@@ -156,6 +156,7 @@
   "🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia!": "🟢🛰️ SUCCESS: realtime data received from the awake vehicle!",
   "🟢🛰️ Sonda: dati ricevuti ad auto sveglia": "🟢🛰️ Probe: data received from the awake vehicle",
   "🟡 Sonda: ancora niente posizione ad auto sveglia": "🟡 Probe: no location from the awake vehicle yet",
+  "🟡 Sonda: il cloud ha restituito dati, ma l'auto risulta offline": "🟡 Probe: the cloud returned data, but the vehicle is offline",
   "Confermato: serve un altro passo": "Confirmed: one more step is needed",
   "⚠️ Sonda errore:": "⚠️ Probe error:",
   "⏳ Sveglia già in corso, attendi…": "⏳ Wake-up already in progress; please wait…",

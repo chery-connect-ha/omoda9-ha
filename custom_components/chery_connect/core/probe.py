@@ -26,7 +26,7 @@ un cooldown lungo (default 30 min) per non ripetere a ogni 5A02.
 
 Uso strettamente personale (auto/account di Rino). NON pubblicare token/cert.
 """
-import os, json, time, threading
+import os, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -36,9 +36,8 @@ from . import wake as W
 from . import codes
 
 # P2-6: il VIN arriva dal `CoreCtx` del veicolo, non più da un global di modulo.
-# PRIVACY: il record grezzo contiene VIN e coordinate GPS → log OPT-IN, spento di default.
-# Si attiva solo valorizzando OMODA_PROBE_LOG col path del file da scrivere.
-PROBE_LOG  = os.environ.get("OMODA_PROBE_LOG", "")
+# Il log è gestito dal monitor diagnostico del coordinator: nessun scrittore diretto
+# qui, nessun I/O silenzioso e nessuna telemetria salvata se il monitor è disattivato.
 COOLDOWN_S = int(os.environ.get("PROBE_COOLDOWN", "120"))   # [2.0] 2 min: il realtime è read-only e l'auto resta online a lungo → letture opportunistiche frequenti (era 1800=30min, troppo restrittivo). I poll usano force=True e lo bypassano comunque.
 
 
@@ -59,17 +58,9 @@ _GEO_KEYS = ("lat", "lon", "altitude", "direction")
 _MSG_KEYS = tuple(k for k in RICH_KEYS if k not in _GEO_KEYS)
 
 
-def _log(rec: dict):
-    if not PROBE_LOG:
-        return
-    rec = {"ts": round(time.time(), 3),
-           "iso": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime()), **rec}
-    try:
-        os.makedirs(os.path.dirname(PROBE_LOG), exist_ok=True)
-        with open(PROBE_LOG, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    except Exception:
-        pass
+def _log(ctx, rec: dict):
+    """Invia la sonda al monitor diagnostico configurato, che redige e ruota."""
+    ctx.diag("probe", **rec)
 
 
 def _rich(data: dict) -> dict:
@@ -110,7 +101,7 @@ def probe_once(ctx, publish, force=False, on_data=None):
         ut, tu = W._bff_login(ctx)
         if not ut:
             publish("🔑 Sonda: sessione scaduta (rifai login OTP). Riprovo al prossimo risveglio")
-            _log({"event": "probe", "ok": False, "reason": "no_usertoken"})
+            _log(ctx, {"event": "probe", "ok": False, "reason": "no_usertoken"})
             return {"ok": False, "reason": "no_usertoken"}
 
         sc1, j1 = W._signed_post(ctx, ut, "/asr/manager/realtime", {"vin": ctx.vin})
@@ -130,25 +121,31 @@ def probe_once(ctx, publish, force=False, on_data=None):
             if got and isinstance(payload, dict):
                 data.update(payload)
         rich = _rich(data)
-        _log({"event": "probe", "ok": True, "realtime_code": c1, "location_code": c2,
+        got_data = got1 or got2 or got3
+        online_status = data.get("onlineStatus")
+        if online_status is None:
+            online = got1 or got2 or got3
+        else:
+            online = str(online_status).strip().lower() in {"1", "true", "yes", "online"}
+        _log(ctx, {"event": "probe", "ok": True, "realtime_code": c1, "location_code": c2,
               "travel_code": c3, "got_realtime": got1, "got_location": got2, "got_travel": got3,
               "rich": rich, "data": data or None,
               "travel_data": j3.get("data") if got3 else None})
 
-        got1 = got1 or got3   # se travelQuery porta dati ad auto sveglia, vale come "live"
-        if (got1 or got2) and on_data and data:
+        if online and on_data and data:
             try:
                 on_data(data)
             except Exception as e:
                 publish(f"⚠️ Sonda: errore pubblicazione dati ({type(e).__name__})")
 
-        if got1 or got2:
-            if rich:
-                bits = ", ".join(f"{k}={v}" for k, v in rich.items())
-                publish(f"🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia! {bits}")
-            else:
-                publish("🟢🛰️ Sonda: dati ricevuti ad auto sveglia")
-            return {"ok": True, "online": True, "got_data": True,
+        if online:
+            publish("🟢🛰️ SVOLTA: dati realtime ricevuti ad auto sveglia!")
+            return {"ok": True, "online": True, "got_data": got_data,
+                    "codes": [c1, c2, c3], "rich": rich}
+
+        if got_data:
+            publish("🟡 Sonda: il cloud ha restituito dati, ma l'auto risulta offline")
+            return {"ok": True, "online": False, "got_data": True,
                     "codes": [c1, c2, c3], "rich": rich}
 
         publish(f"🟡 Sonda: ancora niente posizione ad auto sveglia "

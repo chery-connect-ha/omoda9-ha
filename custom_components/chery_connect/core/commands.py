@@ -826,11 +826,14 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         # alternativa — ma fino alla v1.11.1 saltavano anche l'AVVISO, e su un veicolo con la
         # categoria sicurezza negata l'utente riceveva un `A00084` nudo: esattamente il caso che
         # la v1.10.1 aveva appena finito di correggere per tutti gli altri comandi. Ora dichiarano
-        # la loro categoria in tabella e ricevono lo stesso avviso preventivo.
+        # la loro categoria in tabella e ricevono la spiegazione solo se il backend li rifiuta.
         endpoint, saltati, nota = c.get("endpoint"), [], None
+        avviso = None
         if c.get("path"):
+            # Non anticipare l'avviso: alcuni profili incompleti possono comunque accettare il
+            # comando con A00079. L'avviso si aggiunge solo a un rifiuto reale come A00084.
             if permessi.categoria_chiusa(c.get("categoria"), perms_giro):
-                avvisa_giro(f"{c['name']}: {permessi.MSG_CATEGORIA_NEGATA}")
+                avviso = permessi.MSG_CATEGORIA_NEGATA
         elif endpoint:
             endpoint, body, saltati, nota = permessi.adatta(endpoint, body, perms_giro)
             if nota:
@@ -988,6 +991,11 @@ def send(ctx, cmd_key, emit=lambda m: None, params=None, avvisa=None):
         break
 
     meaning = CODE_MEANING.get(code, raw[:120])
+    if c.get("path") and code == "A00084" and avviso:
+        avvisa(f"{c['name']}: {avviso}")
+    if (code == "A00084" and cmd_key == "ricarica_start"
+            and avviso != permessi.MSG_CATEGORIA_NEGATA):
+        meaning += f" · {permessi.MSG_CATEGORIA_NEGATA}"
     out = f"{c['name']}: HTTP {status} {code or ''} — {meaning}"
     # Una macro che silenziosamente fa sei cose su sette è peggio di un errore: l'utente
     # crede che il lunotto si stia sbrinando. Se abbiamo potato, si dice cosa manca.
