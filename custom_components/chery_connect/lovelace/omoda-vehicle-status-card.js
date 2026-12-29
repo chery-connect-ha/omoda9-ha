@@ -346,6 +346,15 @@ class OmodaVehicleStatusCard extends HTMLElement {
       if (state.state === "unlocked") return this._text(hass, "unlocked");
       return state.state;
     }
+    if (key === "charging_cable") {
+      if (state.state === "on") {
+        return window.CheryCardTranslations.translate("chery", hass, this.config, "plugged");
+      }
+      if (state.state === "off") {
+        return window.CheryCardTranslations.translate("chery", hass, this.config, "unplugged");
+      }
+      return state.state;
+    }
     if (key === "tailgate_moving") return this._isOpen(state) ? this._text(hass, "moving") : this._text(hass, "resting");
     if (key === "sunroof_blind") return this._isOpen(state) ? this._text(hass, "open_blind") : this._text(hass, "closed_blind");
     const opened = this._isOpen(state);

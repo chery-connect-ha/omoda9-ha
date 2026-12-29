@@ -52,6 +52,32 @@ test("Chery card hero uses an internal link to the device", () => {
   assert.doesNotMatch(card.content.innerHTML, /data-device=/);
 });
 
+test("Chery card translates plug states in custom entity rows", () => {
+  const context = loadCard("chery-card.js");
+  const card = vm.runInContext("new CheryCard()", context);
+  card.config = { language: "pl", entities: ["binary_sensor.chery_connect_charging_cable"] };
+  card.content = { innerHTML: "" };
+  card._collect = () => [];
+
+  for (const [state, expected] of [["on", "Podłączony"], ["off", "Odłączony"]]) {
+    const hass = {
+      language: "en",
+      formatEntityState: (entity) => entity.state,
+      states: {
+        "binary_sensor.chery_connect_charging_cable": {
+          state,
+          attributes: { device_class: "plug", friendly_name: "Charging cable" },
+        },
+      },
+    };
+
+    card._hass = hass;
+    card._render(hass);
+
+    assert.match(card.content.innerHTML, new RegExp(`<div class="val">${expected}</div>`));
+  }
+});
+
 test("tyre card vehicle image uses an internal link to the device", () => {
   const context = loadCard("omoda-tyre-card.js");
   const card = vm.runInContext("new OmodaTyreCard()", context);
@@ -125,6 +151,28 @@ test("vehicle status summary shows alarm armed state next to closure status", ()
   assert.match(card.content.innerHTML, /data-entity="switch\.chery_connect_alarm"/);
   assert.match(card.content.innerHTML, /<span class="row-label">Alarm<\/span>/);
   assert.match(card.content.innerHTML, /<span class="row-state">Uzbrojony<\/span>/);
+});
+
+test("vehicle status translates charging cable on and off states", () => {
+  const context = loadCard("omoda-vehicle-status-card.js");
+  const card = vm.runInContext("new OmodaVehicleStatusCard()", context);
+  card.setConfig({ language: "pl" });
+  card.content = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
+  card._updateSvg = () => {};
+  const hass = {
+    states: {
+      "binary_sensor.chery_connect_charging_cable": { state: "on" },
+    },
+  };
+
+  card._render(hass);
+  assert.match(card.content.innerHTML, /<span class="row-state">Podłączony<\/span>/);
+  assert.doesNotMatch(card.content.innerHTML, /<span class="row-state">on<\/span>/);
+
+  hass.states["binary_sensor.chery_connect_charging_cable"].state = "off";
+  card._render(hass);
+  assert.match(card.content.innerHTML, /<span class="row-state">Odłączony<\/span>/);
+  assert.doesNotMatch(card.content.innerHTML, /<span class="row-state">off<\/span>/);
 });
 
 test("vehicle status marks a disarmed alarm as warning", () => {

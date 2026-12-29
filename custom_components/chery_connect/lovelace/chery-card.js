@@ -38,6 +38,10 @@ class CheryCard extends HTMLElement {
   // Display a value the way Home Assistant would: respects the entity's display precision
   // (so "145.4008… mi" shows as "145 mi" if you set 0 decimals) and unit conversion.
   _disp(s) {
+    if (s.attributes.device_class === "plug") {
+      if (s.state === "on") return this._text(this._hass, "plugged");
+      if (s.state === "off") return this._text(this._hass, "unplugged");
+    }
     const h = this._hass;
     if (h && typeof h.formatEntityState === "function") {
       try { return h.formatEntityState(s); } catch (e) { /* fall through */ }
