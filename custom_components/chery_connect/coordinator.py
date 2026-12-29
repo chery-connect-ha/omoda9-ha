@@ -40,6 +40,8 @@ from .const import (
     CONF_TENANT_CODE, CONF_COUNTRY_ID,
     CONF_POLL_NORMAL, CONF_POLL_CHARGING, DEFAULT_POLL_NORMAL_MIN,
     DEFAULT_POLL_CHARGING_MIN, POLL_WAKE_WAIT, COMMAND_SETTLE_S, COMMAND_QUEUE_WAIT,
+    CONF_PROBE_TELEMETRY_LOG, CONF_PROBE_TELEMETRY_UNTIL,
+    DEFAULT_PROBE_TELEMETRY_LOG,
     COMMAND_SETTLE_SLOW_S, COMMAND_BUSY_RETRIES, COMMAND_BUSY_WAIT_S,
     HV_ON_POLL_EVERY, HV_ON_POLL_MAX,
     CHARGING_POLL_EVERY, CHARGING_POLL_MAX, DRIVE_WATCH_EVERY,
@@ -409,6 +411,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # (→ nessun reload). Vedi `_async_options_updated` in __init__.py.
         self.applied_options = dict(opt)
         self._poll_busy = False       # evita sovrapposizioni tra cicli
+        self._charge_schedule_refresh_lock = asyncio.Lock()
         # follow-up "alta tensione accesa": quando l'HV è on (marcia/ricarica) la telemetria
         # realtime è VERA → rileggiamo a raffica per catturare odometro/SOC che salgono, poi
         # smettiamo da soli quando si rispegne. Zero comandi all'auto (vedi HV_ON_POLL_* in const).
@@ -457,7 +460,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
                      # dice quanto è fresco il dato batteria/odometro mostrato. Vedi
                      # `_on_probe_data` per il perché non si usi il timestamp del cloud.
                      "car_data_ts": None,
-                     "realtime": None}
+                     "realtime": None, "charge_schedule": None}
         # Impronta dell'ultima telemetria vista, per accorgersi di quando cambia davvero.
         # `None` = nessuna lettura ancora fatta in questa sessione.
         self._impronta_dati: str | None = None
@@ -466,6 +469,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # — vale soprattutto per `_on_car_message`, che gira a ogni push dell'auto.
         self._diag = None
         self._diag_stop_unsub = None
+        self._telemetry_diag = None
+        self._telemetry_stop_unsub = None
         # P2-6: contesto dei moduli core/ (config + stato per-veicolo). Creato pigramente
         # dalla proprietà `ctx`, una volta sola: contiene l'anti-lockout del PIN e la cache
         # del taskId, che devono sopravvivere fra un comando e l'altro.
@@ -778,6 +783,76 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             jsonl, path,
         )
 
+    async def async_setup_telemetry_log(self) -> None:
+        """Avvia il log temporizzato delle sonde quando è abilitato dalle opzioni."""
+        opt = self.entry.options or {}
+        enabled = bool(opt.get(CONF_PROBE_TELEMETRY_LOG,
+                               DEFAULT_PROBE_TELEMETRY_LOG))
+        if not enabled:
+            self._telemetry_shutdown()
+            return
+        if self._telemetry_diag is not None:
+            return
+        try:
+            until = float(opt.get(CONF_PROBE_TELEMETRY_UNTIL, 0))
+        except (TypeError, ValueError):
+            until = 0
+        if until <= time.time():
+            self._disable_telemetry_option()
+            return
+
+        from .diag import DiagRecorder
+
+        jsonl = self.hass.config.path("chery_probe.jsonl")
+        self._telemetry_diag = await self.hass.async_add_executor_job(
+            functools.partial(DiagRecorder, jsonl, self.vin, self.email, until,
+                              phone=self.phone)
+        )
+        self._telemetry_stop_unsub = async_call_later(
+            self.hass,
+            max(60.0, until - time.time()),
+            self._telemetry_autostop_cb,
+        )
+        _LOGGER.warning(
+            "[diag] log telemetria sonda ATTIVO fino al %s → %s "
+            "(dati sensibili e GPS sono oscurati)",
+            dt_util.as_local(dt_util.utc_from_timestamp(until)).isoformat(timespec="minutes"),
+            jsonl,
+        )
+        self._sync_ctx_diag_hook()
+
+    async def _telemetry_autostop_cb(self, _now) -> None:
+        self._telemetry_stop_unsub = None
+        await self.hass.async_add_executor_job(self._telemetry_shutdown)
+        self._disable_telemetry_option()
+        _LOGGER.warning("[diag] log telemetria sonda terminato (scadenza raggiunta)")
+
+    def _disable_telemetry_option(self) -> None:
+        opt = dict(self.entry.options or {})
+        opt[CONF_PROBE_TELEMETRY_LOG] = False
+        opt.pop(CONF_PROBE_TELEMETRY_UNTIL, None)
+        self.hass.config_entries.async_update_entry(self.entry, options=opt)
+
+    def _telemetry_shutdown(self) -> None:
+        rec, self._telemetry_diag = self._telemetry_diag, None
+        if self._telemetry_stop_unsub is not None:
+            self._telemetry_stop_unsub()
+            self._telemetry_stop_unsub = None
+        if rec is not None:
+            rec.close()
+        self._sync_ctx_diag_hook()
+
+    def _record_diagnostic(self, tipo: str, **campi) -> None:
+        if self._diag is not None:
+            self._diag.record(tipo, **campi)
+        if self._telemetry_diag is not None:
+            self._telemetry_diag.record(tipo, **campi)
+
+    def _sync_ctx_diag_hook(self) -> None:
+        if self._ctx is not None:
+            has_hook = self._diag is not None or self._telemetry_diag is not None
+            self._ctx.diag_hook = self._record_diagnostic if has_hook else None
+
     async def _diag_autostop_cb(self, _now) -> None:
         self._diag_stop_unsub = None
         # in executor: `close()` fa il join del thread scrittore e il disarmo tocca il
@@ -792,8 +867,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         rec, self._diag = self._diag, None
         # P2-6: l'aggancio del monitor vive nel contesto del veicolo, non più in un
         # global di modulo condiviso da tutte le auto.
-        if self._ctx is not None:
-            self._ctx.diag_hook = None
+        self._sync_ctx_diag_hook()
         if rec is not None:
             rec.close()
         if disarm:
@@ -1084,6 +1158,7 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         # NB: `disarm=False` — l'unload non consuma la finestra del monitor, che riprende
         # al reload con la scadenza originale (calcolata sull'mtime della bandierina).
         self._diag_shutdown()
+        self._telemetry_shutdown()
         if self._car is not None:
             try:
                 self._car.disconnect()
@@ -1166,6 +1241,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
 
         patch.update({"fields": fields_copy, "fields_at": fields_at_copy,
                       "msg_fields": msg_fields, "awake": True})
+        if "chargeAppointPlans" in msg_fields:
+            patch["charge_schedule"] = None
         if is_confirmation:
             patch["cmd_status"] = self._esito_con_note(self._format_cmd_result(data))
             # [H2] il contatore è l'ancora della pausa di coda → si tocca sotto lock, perché
@@ -1391,7 +1468,8 @@ class Omoda9Coordinator(DataUpdateCoordinator):
             self._ctx = self._build_ctx()
         # il monitor diagnostico si accende/spegne a runtime → si riallinea a ogni uso
         # (è un semplice riferimento a funzione, costo nullo)
-        self._ctx.diag_hook = self._diag.record if self._diag is not None else None
+        has_hook = self._diag is not None or self._telemetry_diag is not None
+        self._ctx.diag_hook = self._record_diagnostic if has_hook else None
         return self._ctx
 
     # NB: non esiste un `_apply_pin_change`. Riconfigurare il PIN RICARICA l'entry, quindi
@@ -1802,6 +1880,26 @@ class Omoda9Coordinator(DataUpdateCoordinator):
         if self._timers.closing:
             return
         self._arm_hv_followup()
+
+    async def async_refresh_charge_schedule(self) -> None:
+        """One explicit, read-only schedule query; it never wakes or commands the car."""
+        if self._charge_schedule_refresh_lock.locked():
+            return
+        async with self._charge_schedule_refresh_lock:
+            from .core.charge_schedule import query
+
+            try:
+                schedule = await self.hass.async_add_executor_job(query, self.ctx)
+            except Exception as err:
+                _LOGGER.warning("Scheduled charging refresh failed: %s", type(err).__name__)
+                raise HomeAssistantError(
+                    "Could not read the scheduled charging plan; check the integration log."
+                ) from err
+            self._update({"charge_schedule": schedule})
+
+    def invalidate_charge_schedule_query(self) -> None:
+        """Drop a cloud snapshot after a newer app/vehicle schedule change."""
+        self._update({"charge_schedule": None})
 
     def _probe(self, force: bool = False) -> None:
         from .core import probe as PROBE

@@ -41,9 +41,8 @@ def test_il_messaggio_sonda_non_contiene_le_coordinate(core, cloud):
     assert "120.5" not in testo, "altitudine nel messaggio della sonda"
 
 
-def test_il_messaggio_sonda_tiene_la_telemetria_utile(core, cloud):
-    """Il rovescio: odometro/energia/autonomia DEVONO restare, servono alla diagnostica
-    e alla scoperta di campi nuovi (es. il valore `electricRange`, ancora da capire)."""
+def test_il_messaggio_sonda_non_espone_la_telemetria(core, cloud):
+    """I dettagli tecnici restano in `rich`, ma non entrano nel testo persistito."""
     probe = core["probe"]
     ctx = _ctx()
     cloud.on("/asr/manager/realtime", _realtime_con_posizione())
@@ -54,9 +53,10 @@ def test_il_messaggio_sonda_tiene_la_telemetria_utile(core, cloud):
     probe.probe_once(ctx, messaggi.append, force=True)
 
     testo = " ".join(messaggi)
-    assert "odometer=4062" in testo
-    assert "dumpEnergy=68" in testo
-    assert "electricRange=3260" in testo
+    assert "odometer=" not in testo
+    assert "dumpEnergy=" not in testo
+    assert "electricRange=" not in testo
+    assert "vehicleSpeed=" not in testo
 
 
 def test_la_posizione_arriva_comunque_al_device_tracker(core, cloud):
@@ -73,6 +73,22 @@ def test_la_posizione_arriva_comunque_al_device_tracker(core, cloud):
 
     assert ricevuti.get("lat") == str(LAT), "la posizione non è arrivata a on_data"
     assert ricevuti.get("lon") == str(LON)
+
+
+def test_la_sonda_usa_il_monitor_diagnostico_invece_di_scrivere_in_silenzio(core, cloud):
+    """Senza monitor la sonda non crea un file diretto; con monitor invia eventi redatti."""
+    probe = core["probe"]
+    ctx = _ctx()
+    eventi = []
+    ctx.diag_hook = lambda tipo, **campi: eventi.append((tipo, campi))
+    cloud.on("/asr/manager/realtime", _realtime_con_posizione())
+    cloud.on("/asc/vehicleControl/queryVehicleLocation", {"code": "A07900"})
+    cloud.on("/asd/travelManage/travelQuery", {"code": "A07900"})
+
+    probe.probe_once(ctx, lambda m: None, force=True)
+
+    assert eventi
+    assert eventi[-1][0] == "probe"
 
 
 def _ctx():

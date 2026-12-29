@@ -818,7 +818,7 @@ def test_disappannamento_intatto_sullomoda9(core):
     assert corpo == corpo_in and saltati == []
 
 
-def test_antifurto_avvisa_prima_del_rifiuto(core, cloud, ctx):
+def test_antifurto_avvisa_il_rifiuto(core, cloud, ctx):
     """L'antifurto usa `path` e non passa dalla potatura: fino alla v1.11.1 questo gli faceva
     saltare anche l'AVVISO, e su un veicolo con la sicurezza negata l'utente vedeva un `A00084`
     nudo — l'errore che la v1.10.1 aveva appena finito di correggere per gli altri comandi."""
@@ -829,7 +829,7 @@ def test_antifurto_avvisa_prima_del_rifiuto(core, cloud, ctx):
 
     # il rifiuto arriva comunque (non lo si può evitare: non c'è nulla da potare) e resta un
     # fallimento vero → CommandError, così lo switch ottimistico torna indietro invece di
-    # mostrare un finto successo. La novità è l'avviso che lo PRECEDE.
+    # mostrare un finto successo. La spiegazione accompagna il rifiuto.
     with pytest.raises(commands.CommandError):
         commands.send(ctx, "antifurto_on", emit=detti.append)
 
@@ -848,6 +848,20 @@ def test_antifurto_nessun_avviso_dove_consentito(core, cloud, ctx):
     commands.send(ctx, "antifurto_on", emit=detti.append)
 
     assert not any("non autorizza affatto" in m for m in detti), detti
+
+
+def test_antifurto_non_avvisa_per_permessi_negati_se_il_backend_accetta(core, cloud, ctx):
+    """Il profilo permessi può essere incompleto: il rifiuto reale, non la premessa,
+    decide se mostrare la spiegazione «funzione non autorizzata»."""
+    commands = core["commands"]
+    cloud.on("/tsp/v1/app/vmc/queryVehicleAuthority", _permessi_finti({**OMODA9, 401: 0}))
+    cloud.on("/act/theftAlarm/setSwitch", code="A00079")
+    detti = []
+
+    commands.send(ctx, "antifurto_off", emit=detti.append)
+
+    assert not any("non autorizza affatto" in m for m in detti), detti
+    assert any("A00079" in m for m in detti), detti
 
 
 def test_ciclo_settimanale_negato_viene_annunciato(core):
